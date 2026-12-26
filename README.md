@@ -1,15 +1,19 @@
 # SSE Agent for DeepSeek Harness
 
+[从全新环境开始](docs/first-run.md) · [下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.0/dsh-sse-agent-0.3.0.tgz) · [下载自接入 Skill](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.0/dsh-sse-connect.zip) · [接入测试](docs/checks.md) · [协议与外挂开发](docs/protocol.md)
+
 将一个或多个 HTTP 事件流服务接到 DSH 的原生对话、模式菜单、模型选择器和工具流程。插件运行在 DSH 宿主进程中，使用 Node 内置的 fetch，无需常驻代理。第三方只需提供可描述的请求、事件和结束语义。SSE 规定的是传输格式，具体事件含义由各服务决定。
 
-## 安装并试用
+首次使用时，将 `.tgz` 安装到 DSH，把解压后的 `dsh-sse-connect` 交给能读目标项目的 Agent。让它读取 `SKILL.md`，生成独立的 `*.agent.json` 或 `*.agent.mjs` 并运行测试。将验证过的外挂放入 `~/.dsh/sse-agent/adapters/` 后重启宿主，在新会话中选择 **SSE Agent**。只想先看看效果，可使用[不需要第三方凭据的回显示例](docs/first-run.md#local-example)。
+
+## 从源码目录试用
 
 在 DSH 的「插件 → 添加插件」选择本目录或 `npm pack` 生成的安装包。DSH 0.2.x、0.3.x 和 0.4.x 共用一个包，包含预发布版。Desktop 和 Web 分别启用插件，可共享同一套外挂。
 
 1. 在本目录启动示例服务，运行 `node examples/server.mjs`。它只监听 `127.0.0.1:7461`，提供回显和异步任务两种示例。
 2. 将启动 DSH 的进程环境变量 `DSH_SSE_CONFIG` 设为 [examples/agents.json](examples/agents.json) 的绝对路径。重新启动对应宿主使变量生效。示例配置定义了 JSON 字段映射。
-3. 新建会话，从模式菜单选择 **SSE Agent**，确认模型为「示例 · 字段映射」。输入一段文字，回显服务会把回复拆成两段发回。选择其他模式时也可以在模型菜单中选择某个 SSE Agent。
-4. 试用结束后停止示例服务。接入自己的服务时复制配置，修改协议和地址。已有会话保留已选择的模型，新的 SSE Agent 会话默认使用配置的第一项。
+3. 新建会话，从模式菜单选择 **SSE Agent**，在右下角的模型菜单选择「示例 · 字段映射」。输入一段文字，回显服务会把回复拆成两段发回。选择其他模式时也可以在模型菜单中选择某个 SSE Agent。
+4. 试用结束后停止示例服务。接入自己的服务时复制配置，修改协议和地址。已有会话保留已选择的模型，新会话显示「请选择模型」时请手动选择目标 Agent。
 
 已安装插件的 Web 环境可以在另一个 PowerShell 窗口中从本目录启动。
 
