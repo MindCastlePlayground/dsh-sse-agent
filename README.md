@@ -1,10 +1,23 @@
 # SSE Agent for DeepSeek Harness
 
-[从全新环境开始](docs/first-run.md) · [下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.0/dsh-sse-agent-0.3.0.tgz) · [下载自接入 Skill](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.0/dsh-sse-connect.zip) · [接入测试](docs/checks.md) · [协议与外挂开发](docs/protocol.md)
+将第三方 Agent 接入 DSH 原生会话、模式菜单、模型选择器和工具流程。兼容 DSH 0.2.x、0.3.x、0.4.x。每个 Agent 通过独立文件描述接口，新增适配无需修改插件核心。
 
-将一个或多个 HTTP 事件流服务接到 DSH 的原生对话、模式菜单、模型选择器和工具流程。插件运行在 DSH 宿主进程中，使用 Node 内置的 fetch，无需常驻代理。第三方只需提供可描述的请求、事件和结束语义。SSE 规定的是传输格式，具体事件含义由各服务决定。
+## 普通用户从这里开始
 
-首次使用时，将 `.tgz` 安装到 DSH，把解压后的 `dsh-sse-connect` 交给能读目标项目的 Agent。让它读取 `SKILL.md`，生成独立的 `*.agent.json` 或 `*.agent.mjs` 并运行测试。将验证过的外挂放入 `~/.dsh/sse-agent/adapters/` 后重启宿主，在新会话中选择 **SSE Agent**。只想先看看效果，可使用[不需要第三方凭据的回显示例](docs/first-run.md#local-example)。
+**下载一个 ZIP，完整解压即可。** 插件、接入 Skill、示例和测试器已打包，无需编译、安装 npm 依赖或 Python。
+
+| 下载 | 适用环境 |
+| --- | --- |
+| [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect.zip) | 已安装 DSH Desktop 或具备 Node.js 22+ 的机器。支持 Windows、macOS 和 Linux 启动脚本 |
+| [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect-win-x64.zip) | Windows x64，无需在系统安装 Node.js。内含官方运行时，适合换机或交给另一台设备上的 Agent |
+| [仅下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-agent-0.3.1.tgz) | 已有外挂，只需安装或更新插件 |
+
+1. 打开解压后的 `dsh-sse-connect` 目录。Windows 双击 **Start.cmd**，macOS 双击 **Start.command**，Linux 运行 `sh Start.command`。启动器自动执行本机自检。
+2. 输入 **1** 并回车，复制插件路径。在 DSH 的 **插件 → 添加插件** 中粘贴，安装后点 **立即启用**。
+3. 回到启动器，输入 **2** 并回车，将复制的接入指令交给能读取该目录的目标 Agent。它会按自己的实际接口制作和验证外挂。跨机器使用时应在目标机器解压后生成指令。
+4. 确认外挂已放到 DSH 的 `sse-agent/adapters` 目录，启动目标服务，重启 DSH。新建会话选择 **SSE Agent** 和目标模型。
+
+[从零接入图文指南](docs/first-run.md) · [本机回显示例](docs/first-run.md#local-example) · [接入测试](docs/checks.md) · [协议与外挂开发](docs/protocol.md)
 
 ## 从源码目录试用
 
@@ -44,7 +57,7 @@ dsh.cmd web --no-open
 
 ## 让 Agent 自己完成接入
 
-将 [dsh-sse-connect](skills/dsh-sse-connect/SKILL.md) 交给能读自己项目的 Agent。仓库中直接使用该技能。跨项目时，在本目录执行 `npm run pack:skill`，把生成的 `dsh-sse-connect.zip` 交给对方。解压后从技能目录读取 `SKILL.md` 并运行 `node scripts/check.mjs --demo`。压缩包包含插件、类型定义、示例和测试器，运行测试只需要 Node.js 22 或更高版本。构建压缩包另需 Python 3。
+将 [dsh-sse-connect](skills/dsh-sse-connect/SKILL.md) 交给能读自己项目的 Agent。发布包中直接运行启动器。需要重复执行测试时，在 Windows 使用 `.\Start.cmd --demo`，在 macOS / Linux 使用 `sh Start.command --demo`。
 
 下面的命令从插件目录运行。第一条检查套组本身，第二条只加载目标外挂。第三条向实际服务发送测试消息，请使用获准的测试环境。
 
@@ -113,6 +126,8 @@ node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core
 - 自动标题、压缩等辅助请求不会提交给 Agent。若启用这些功能，请在 DSH 另选辅助模型，以免将辅助请求作为新任务执行。
 
 ## 开发与验证
+
+以下步骤只供维护者构建和发布。`npm run pack:skill` 用 Python 3 生成轻量包，`npm run pack:win` 同时制作 Windows x64 离线包。后者会从 [Node.js 官方发行目录](https://nodejs.org/dist/v24.24.0/) 读取预构建压缩包，核对固定 SHA-256，只随包分发 `node.exe` 和原始 `LICENSE`。缓存放在 `.local/node-release/`，运行启动器时不会下载依赖。
 
 ```powershell
 npm test

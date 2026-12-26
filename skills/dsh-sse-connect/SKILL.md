@@ -5,7 +5,7 @@ description: 指导一个已有 Agent 根据自己的源码、接口文档或脱
 
 # 把自己接入 DSH
 
-在自己的项目中交付可加载的外挂，保留服务的真实行为。DSH 0.2.x、0.3.x、0.4.x 共用该插件和第 1 版外挂接口。使用 Node.js 22 或更高版本。下文的 `scripts/check.mjs` 相对于本 Skill 目录，`./adapters` 和样本路径相对于自己的项目。运行时把它们换成对应的绝对路径。不要把测试样本或凭据放在技能安装目录。
+在自己的项目中交付可加载的外挂，保留服务的真实行为。DSH 0.2.x、0.3.x、0.4.x 共用该插件和第 1 版外挂接口。优先使用 Skill 自带启动器，Windows 调用 `Start.cmd`，macOS / Linux 调用 `sh Start.command`，无需让用户自行安装开发工具。下文以 Windows PowerShell 为例，启动器相对于本 Skill 目录，`./adapters` 和样本路径相对于自己的项目。跨目录调用时使用绝对路径。不要把测试样本或凭据放在技能安装目录。
 
 ## 先查自己提供的接口
 
@@ -39,24 +39,26 @@ description: 指导一个已有 Agent 根据自己的源码、接口文档或脱
 
 ## 逐层验证
 
+Windows x64 离线包包含所需运行时。轻量包优先寻找 DSH Desktop 运行时。缺少可用运行时的 Windows x64 机器可直接使用[离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect-win-x64.zip)。若有现成 Node.js 22+，也可用 `node scripts/check.mjs` 代替启动器。
+
 把命令中的 `my-agent`、目录和样本换成实际值。先验证加载。单请求协议有脱敏样本时，再检查真实帧能否解码和正常结束。
 
-```sh
-node scripts/check.mjs --agent my-agent --adapters ./adapters
-node scripts/check.mjs --agent my-agent --adapters ./adapters --replay ./success.sse --expect "样本中应出现的正文"
+```powershell
+.\Start.cmd --agent my-agent --adapters ./adapters
+.\Start.cmd --agent my-agent --adapters ./adapters --replay ./success.sse --expect "样本中应出现的正文"
 ```
 
 有权向目标测试服务发送请求时运行以下两步。首条验证通路，第二条检查跨会话隔离、续聊、分段、首段耗时、取消和恢复。若已提供 DSH CLI，在第二条加 `--dsh-cli /path/to/@deepseek-ai/dsh/lib/bin.js`，同时验证隔离宿主中的实际选择和会话。
 
-```sh
-node scripts/check.mjs --agent my-agent --adapters ./adapters --live --suite smoke
-node scripts/check.mjs --agent my-agent --adapters ./adapters --live --suite core --json
+```powershell
+.\Start.cmd --agent my-agent --adapters ./adapters --live --suite smoke
+.\Start.cmd --agent my-agent --adapters ./adapters --live --suite core --json
 ```
 
 按实际能力加 `--with usage,remote` 等。`--suite full` 要求全部扩展。仅在专用测试路由允许 `sse_check_echo`，不得放宽生产工具权限。专用任务型 Agent 可用 `--profile` 调整提示和预期。见 [测试场景与排错](../../docs/checks.md)。`--demo` 只验证测试器。用例失败时根据阶段修复自己的映射或服务，复测受影响的场景。
 
 ## 交付与启用
 
-交付外挂及相对依赖、所需环境变量名、运行命令和通过或受阻的具体场景。分别标明回放、真实接口、DSH 宿主以及支持的扩展。记录首段和最大间隔，区分客户端已停与服务端已取消。禁止把未运行的场景记为通过。
+如需编译或打包依赖，在自己的项目中完成并交付可以直接运行的文件。交付外挂及相对依赖、所需环境变量名、运行命令和通过或受阻的具体场景。分别标明回放、真实接口、DSH 宿主以及支持的扩展。记录首段和最大间隔，区分客户端已停与服务端已取消。禁止把未运行的场景记为通过。
 
-启用时在 DSH 中安装 [插件目录](../../)，把外挂放入 `$DSH_HOME/sse-agent/adapters/`（默认 `~/.dsh/sse-agent/adapters/`）或用 `DSH_SSE_ADAPTERS` 指向独立目录的绝对路径。重启对应宿主，新会话选择 **SSE Agent** 和自己的模型 ID。仅在获得目标环境的安装授权后更改日常配置。回退时移出本次新增的文件并重启。
+发布包含已构建的 `.tgz`。运行启动器后选择 1 复制路径，在 DSH 的“插件 → 添加插件”安装并点“立即启用”。从源码使用时可选择 [插件目录](../../)。把外挂放入 `$DSH_HOME/sse-agent/adapters/`（默认 `~/.dsh/sse-agent/adapters/`）或用 `DSH_SSE_ADAPTERS` 指向独立目录的绝对路径。重启对应宿主，新会话选择 **SSE Agent** 和自己的模型 ID。仅在获得目标环境的安装授权后更改日常配置。回退时移出本次新增的文件并重启。

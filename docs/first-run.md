@@ -1,37 +1,26 @@
 # 从零把一个第三方 Agent 接入 DSH
 
-以 Windows PowerShell 和 SSE Agent 0.3.0 为例。适用于 DSH 0.2.x、0.3.x、0.4.x。macOS 和 Linux 使用相同的文件结构与 Node 命令。Web 部署时，下文的下载、目录、环境变量和服务地址都以**运行 DSH 进程的机器**为准。
+SSE Agent 0.3.1 支持 DSH 0.2.x、0.3.x、0.4.x。普通用户只需下载一个 ZIP。插件、Skill、示例和测试器都已打包。整个安装流程无需编译、安装 npm 依赖或 Python。
 
-接入完成后，在 DSH 新会话选择 **SSE Agent** 和目标模型即可聊天。插件负责 DSH 的原生会话和工具流程，外挂负责翻译目标服务的请求与事件。目标服务必须实际运行，安装插件不会替你启动它。
+## 1. 选一个包，解压后启动
 
-## 1. 准备两个下载和一个工作目录
-
-| 下载 | 给谁用 | 操作 |
+| 设备 | 下载 | 启动方式 |
 | --- | --- | --- |
-| [dsh-sse-agent-0.3.0.tgz](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.0/dsh-sse-agent-0.3.0.tgz) | DSH 插件管理器 | 保留原文件，安装时使用本机绝对路径 |
-| [dsh-sse-connect.zip](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.0/dsh-sse-connect.zip) | 目标 Agent 或为它开发外挂的编程助手 | 解压，保留 `SKILL.md`、`agents` 和整个 `scripts` |
+| Windows x64，想直接使用或带到另一台电脑 | [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect-win-x64.zip) | 双击 `Start.cmd` |
+| 已安装 [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness/releases) 或已有 Node.js 22+ | [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect.zip) | Windows 双击 `Start.cmd`，macOS 打开 `Start.command`，Linux 运行 `sh Start.command` |
+| 已有外挂和测试器，只要更新 DSH 插件 | [单独的安装包](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-agent-0.3.1.tgz) | 在 DSH 的插件页安装，详见第 5 节 |
 
-使用 [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness/releases) 或 [DSH Web](https://github.com/deepseek-ai/deepseek-harness/blob/main/README.zh.md#run)。已有其一即可。测试器需要命令行可用的 [Node.js](https://nodejs.org/en/download) 22 以上。新环境推荐 Node.js 24.22.3 或该系列更新补丁，也可用 26.13.1 及以上版本，满足本指南 Web 示例的要求。预编译包无需克隆仓库、执行 `npm install` 或安装 Python。
+请先**完整解压**，在解压出的 `dsh-sse-connect` 目录运行启动器。不要直接在压缩包中双击，也不要下载 GitHub 自动生成的 Source code 代替发布包。离线版自带 [Node.js 24.24.0](https://nodejs.org/dist/v24.24.0/)，只在包内运行，不修改系统 PATH。轻量版会寻找 Desktop 的运行时或已有的 Node.js。轻量版未找到运行时时，Windows x64 可改用离线版，其他平台可通过 `DSH_SSE_NODE` 指向现有 Node.js 22+ 的绝对路径。
 
-下面的 PowerShell 在用户目录创建 `DSH-SSE`，下载两个发布附件并解压 Skill。若已手动下载，放入同名目录后从解压那行继续。以下各节使用同一个 PowerShell 窗口中的变量。
+**快速接入只需以下操作。**
 
-```powershell
-$root = Join-Path $HOME 'DSH-SSE'
-$kit = Join-Path $root 'dsh-sse-connect'
-$stage = Join-Path $root 'adapters'
-$pkg = Join-Path $root 'dsh-sse-agent-0.3.0.tgz'
-$zip = Join-Path $root 'dsh-sse-connect.zip'
-$release = 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.0'
-New-Item -ItemType Directory -Force -Path $root,$stage | Out-Null
-Invoke-WebRequest "$release/dsh-sse-agent-0.3.0.tgz" -OutFile $pkg
-Invoke-WebRequest "$release/dsh-sse-connect.zip" -OutFile $zip
-Expand-Archive -LiteralPath $zip -DestinationPath $root
-$check = Join-Path $kit 'scripts/check.mjs'
-node --version
-node $check --demo
-```
+1. 启动器自动进行 19 项本机自检。看到通过后，输入 `1` 并回车，复制已打包的插件路径。在 DSH 侧栏选择 **插件 → 添加插件**，粘贴路径，安装后点击 **立即启用**。
+2. 回到启动器，输入 `2` 并回车，复制带实际 Skill 路径的接入指令，发给目标 Agent 或能读它的项目的编程助手。目标 Agent 负责生成、验证和交付可直接使用的外挂。若剪贴板不可用，直接复制启动器显示的文字。
+3. 核对 Agent 已把外挂装到实际 DSH 目录。若它只交付了文件，按第 5 节复制。启动目标服务，完全重启 DSH。新建会话，先选 **SSE Agent** 模式，再选择自己的模型。
 
-`--demo` 会启动并关闭本机临时服务。看到各场景通过且 `$LASTEXITCODE` 为 `0`，表示测试器可以运行。目标 Agent 还没有参与。想先在 DSH 里看到一条真实回复，可跳到[本机回显示例](#local-example)。
+自检只访问本机演示服务。实际服务需要它自己的地址和授权。想先看到一条真实的 DSH 回复，可以试用[本机回显示例](#local-example)。Web 部署时，以**运行 DSH 进程的机器**上的路径、服务地址和环境变量为准。若 Agent 在另一台设备运行，在那台设备解压后复制指令，最后将验证好的外挂传回 DSH 主机。
+
+后面各节供手动复核或排障。Windows 命令假设解压目录为 `$HOME\DSH-SSE\dsh-sse-connect`，Agent 交付目录为 `$HOME\DSH-SSE\adapters`，用其他目录时请替换路径。
 
 ## 2. 确认目标 Agent 能提供什么
 
@@ -47,7 +36,7 @@ node $check --demo
 
 ## 3. 把 Skill 交给目标 Agent
 
-能安装 Skill 的客户端可导入整个 `dsh-sse-connect` 文件夹。能读取本地文件的 Agent 也可以直接打开 `SKILL.md`。若 Agent 在另一台机器，传给它完整 ZIP，要求它返回生成的外挂目录和相对依赖。在本机运行 `$kit` 和 `$stage` 可看到要填入下面提示的两个路径。
+能安装 Skill 的客户端可导入整个 `dsh-sse-connect` 文件夹。能读取本地文件的 Agent 也可以直接打开 `SKILL.md`。若 Agent 在另一台机器，传给它完整 ZIP，要求它返回生成的外挂目录和相对依赖。启动器的第 2 项会自动填入路径。也可以手动发送以下内容。
 
 > 请读取「解压后的 dsh-sse-connect 目录」中的 SKILL.md，根据你的实际源码、接口文档和脱敏样本，把你自己接入 DeepSeek Harness。把独立外挂和所需相对依赖写到「工作目录下的 adapters 目录」，入口文件直接放在这一层。保留你的会话、工具和取消语义，仅通过新增文件实现。不要改 DSH 和插件核心，不要把凭据写入文件。先做离线加载和可用的样本回放。有权调用测试服务时，再运行 smoke、core 和实际支持的扩展测试。交付模型 ID、服务启动方式、凭据变量名、测试结果和未通过项。如果没有可调用入口，请指出缺少的具体接口信息。
 
@@ -55,8 +44,10 @@ node $check --demo
 
 ```text
 DSH-SSE/
-  dsh-sse-agent-0.3.0.tgz
   dsh-sse-connect/
+    Start.cmd
+    Start.command
+    dsh-sse-agent-0.3.1.tgz
     SKILL.md
     scripts/check.mjs
   adapters/
@@ -89,13 +80,13 @@ DSH-SSE/
 ```powershell
 $root = Join-Path $HOME 'DSH-SSE'
 $kit = Join-Path $root 'dsh-sse-connect'
-$check = Join-Path $kit 'scripts/check.mjs'
+$check = Join-Path $kit 'Start.cmd'
 $stage = Join-Path $root 'adapters'
-$pkg = Join-Path $root 'dsh-sse-agent-0.3.0.tgz'
+$pkg = Join-Path $kit 'dsh-sse-agent-0.3.1.tgz'
 $id = 'my-agent'
-node $check --agent $id --adapters $stage
-node $check --agent $id --adapters $stage --live --suite smoke
-node $check --agent $id --adapters $stage --live --suite core
+& $check --agent $id --adapters $stage
+& $check --agent $id --adapters $stage --live --suite smoke
+& $check --agent $id --adapters $stage --live --suite core
 ```
 
 - 第一条只加载配置与协议。若有脱敏的单次响应，可追加 `--replay 文件.sse --expect "预期正文片段"`。
@@ -107,20 +98,22 @@ node $check --agent $id --adapters $stage --live --suite core
 
 只将检查过、可信的文件放入自动发现目录。`*.agent.mjs` 会在 DSH 宿主中运行。默认不共享 DSH 系统上下文，也不开放本机工具。特别是工具测试请使用独立测试路由。
 
-首次安装时，将 `adapters` 中的**内容**连同依赖一起复制到默认目录，不要再套一层文件夹。已有同名外挂时，先核对文件，避免覆盖其他配置。
+已通过启动器安装插件且已由 Agent 部署外挂时，可直接去第 6 节。手动安装时，将 `adapters` 中的**内容**连同依赖一起复制到默认目录，不要再套一层文件夹。已有同名外挂时，先核对文件，避免覆盖其他配置。
+
+在第 4 节打开的 PowerShell 窗口中运行以下命令。也可以直接用文件管理器复制。
 
 ```powershell
 $dshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $HOME '.dsh' }
 $dest = Join-Path $dshHome 'sse-agent/adapters'
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 Get-ChildItem -LiteralPath $stage | Copy-Item -Destination $dest -Recurse
-node $check --agent $id --adapters $dest
+& $check --agent $id --adapters $dest
 $pkg
 ```
 
 `$pkg` 的输出就是下步要粘贴的绝对路径。若已设置 `DSH_SSE_ADAPTERS` 或配置了 `adapterDirs`，请放到实际选中的目录。入口只扫描第一层。默认路径为 Windows 的 `%USERPROFILE%\.dsh\sse-agent\adapters\`，macOS / Linux 的 `~/.dsh/sse-agent/adapters/`。不要把自己的外挂放在插件包的 `node_modules` 内。
 
-1. 打开 DSH。Desktop 按该版欢迎页完成必要的登录或配置。Web 可在另一个终端运行 `npx @deepseek-ai/dsh@0.4.0-alpha.2 web`。若 Web 安装插件时报缺少 pnpm，请先为宿主准备 pnpm，再重启 Web。若浏览器要求连接主机，打开终端给出的完整启动链接，不要把带登录信息的链接发给他人。
+1. 打开 DSH。Desktop 按该版欢迎页完成必要的登录或配置。若单独使用 Web，启动 Web 本身要满足 [DSH 的运行要求](https://github.com/deepseek-ai/deepseek-harness/blob/main/README.zh.md#run)。在合适的 Node.js 环境中可运行 `npx @deepseek-ai/dsh@0.4.0-alpha.2 web`。若 Web 安装插件时报缺少 pnpm，请先为宿主准备 pnpm，再重启 Web。若浏览器要求连接主机，打开终端给出的完整启动链接，不要把带登录信息的链接发给他人。
 2. 进入工作区。Web 0.4 首次出现“开始使用”时可关闭该弹窗。SSE 主对话使用目标 Agent 自己的凭据。自动标题、压缩等辅助请求需另配支持这些用途的模型。
 3. 点击侧栏 **插件 → 添加插件**，在 **包名或地址** 中粘贴 `.tgz` 文件的绝对路径，不加引号。点击 **安装**，按提示确认来源。
 4. 在“已安装”弹窗中点 **立即启用**。如果弹窗已关闭，在已安装列表点 **SSE Agent** 并启用。检查 **SSE Agent** 和 **Agent 预设定义** 两项均为“运行中”。Desktop 与 Web 使用不同的插件配置，在哪一端使用就在哪一端安装。
@@ -159,23 +152,27 @@ $pkg
 <a id="local-example"></a>
 ## 本机回显示例
 
-完成第 1 节后，在单独的 PowerShell 窗口启动随包提供的示例服务。它只监听本机 `127.0.0.1:7461`。保持此窗口开启。
+在单独的 PowerShell 窗口启动随包提供的示例服务。它只监听本机 `127.0.0.1:7461`。保持此窗口开启。
 
 ```powershell
-node "$HOME\DSH-SSE\dsh-sse-connect\scripts\runtime\examples\server.mjs"
+& "$HOME\DSH-SSE\dsh-sse-connect\Start.cmd" --example
 ```
 
-回到第 1 节的终端，运行下列命令。为了避免示例覆盖真实配置，使用单独的暂存目录。
+另开一个 PowerShell 窗口，运行下列命令。为了避免示例覆盖真实配置，使用单独的暂存目录。
 
 ```powershell
+$root = Join-Path $HOME 'DSH-SSE'
+$kit = Join-Path $root 'dsh-sse-connect'
+$check = Join-Path $kit 'Start.cmd'
+$pkg = Join-Path $kit 'dsh-sse-agent-0.3.1.tgz'
 $stage = Join-Path $root 'example-only'
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -LiteralPath "$kit\scripts\runtime\examples\adapters\simple.agent.json" -Destination $stage
 $id = 'simple'
-node $check --agent $id --adapters $stage --live --suite smoke
+& $check --agent $id --adapters $stage --live --suite smoke
 ```
 
-执行第 5 节，在第 6 节选择 **示例 · 字段映射**。发送“你好”，应收到“收到：你好”。示例只回显本轮消息，不能通过需要记忆的 `core` 套组。
+接着执行第 5 节的复制命令。插件已启用时，完全重启 DSH 即可。在第 6 节选择 **示例 · 字段映射**。发送“你好”，应收到“收到：你好”。示例只回显本轮消息，不能通过需要记忆的 `core` 套组。
 
 ![DSH 通过本地 SSE 服务收到回显回复](images/web-echo.png)
 

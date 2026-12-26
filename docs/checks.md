@@ -1,6 +1,13 @@
 # 验证一个新接入的 Agent
 
-从插件目录运行 `node checks/agent.mjs`，或从独立 Skill 目录运行 `node scripts/check.mjs`。两者接受相同参数。通过 npm 安装的包也提供 `dsh-sse-check` 命令。测试器使用 Node.js 22 及以上版本的内置模块。验证宿主时还要满足对应 DSH 的 Node 版本要求。
+在解压后的 `dsh-sse-connect` 文件夹中直接调用启动器。Windows 示例使用 PowerShell，macOS / Linux 将 `.\Start.cmd` 替换为 `sh Start.command`。Windows x64 离线版提供完整运行时。轻量版可使用 DSH Desktop 自带运行时，或现成的 Node.js 22+。
+
+```powershell
+.\Start.cmd --demo
+.\Start.cmd --agent my-agent --adapters ..\adapters --live --suite core
+```
+
+不传参数时启动器会自检并提供复制安装包路径和接入指令的菜单。`--example` 单独启动本机回显服务。以下开发示例中的 `node checks/agent.mjs` 是插件源码入口，参数与启动器一致，可直接替换为对应平台的启动器。验证真实 DSH 宿主时还需满足该版宿主的运行要求。
 
 ## 选择验证范围
 
@@ -14,7 +21,7 @@
 
 `--adapters` 指定测试目录，可重复使用。`--config` 指向含 `agents` 或 `adapterDirs` 的配置文件。两者同时提供时命令行目录优先，配置中的 Agent 仍加载。显式指定任一项时不会混入默认目录或环境中的其他路由。两者都省略时沿用插件的环境变量和默认发现规则。`--agent` 使用路由的 `id`，单服务环境变量模式为 `default`。只用可信的插件和配置。加载与回放时会阻止普通 `fetch` 联网，JavaScript 外挂本身拥有本机代码执行权限，不能用这个机制隔离未知代码。
 
-`--replay` 接受包含空行分帧的原始 UTF-8 SSE 正文，不含 HTTP 响应头。先脱敏，保留事件名和字段类型。异步任务创建、续订或控制回传需要多次请求，请用本地服务或获准的 `--live`。回放成功只代表这份样本可用。请勿把凭据、私有内容放在 `--expect` 或命令行。用包中的 [回显样本](../examples/simple.sse) 可直接验证字段映射。
+`--replay` 接受包含空行分帧的原始 UTF-8 SSE 正文，不含 HTTP 响应头。先脱敏，保留事件名和字段类型。异步任务创建、续订或控制回传需要多次请求，请用本地服务或获准的 `--live`。回放成功只代表这份样本可用。请勿把凭据、私有内容放在 `--expect` 或命令行。用包中的 [回显样本](../examples/simple.sse) 可直接验证字段映射。从发布包运行时，将下方路径中的 `./examples` 换成 `./scripts/runtime/examples`。
 
 ```sh
 node checks/agent.mjs --agent simple --adapters ./examples/adapters --replay ./examples/simple.sse --expect "收到：你好"

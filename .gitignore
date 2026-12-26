@@ -1,6 +1,7 @@
 node_modules/
 *.tgz
 /dsh-sse-connect.zip
+/dsh-sse-connect-win-x64.zip
 .env
 .env.*
 .local/

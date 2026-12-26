@@ -1,6 +1,6 @@
 {
   "name": "dsh-sse-agent",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Connect streaming agents to DeepSeek Harness conversations and tools.",
   "repository": { "type": "git", "url": "git+https://github.com/MindCastlePlayground/dsh-sse-agent.git" },
   "homepage": "https://github.com/MindCastlePlayground/dsh-sse-agent#readme",
@@ -28,6 +28,7 @@
     "test": "node --test --test-isolation=none test/*.test.js",
     "test:agent": "node checks/agent.mjs",
     "pack:skill": "npm pack --silent && python -B scripts/package_skill.py",
+    "pack:win": "npm pack --silent && python -B scripts/package_skill.py --windows-x64",
     "test:host": "node test/host.mjs",
     "test:baselines": "node test/baselines.mjs"
   }
