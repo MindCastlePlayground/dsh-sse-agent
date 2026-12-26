@@ -1,14 +1,27 @@
 {
   "name": "dsh-sse-agent",
   "version": "0.1.0",
+  "description": "Connect streaming agents to DeepSeek Harness conversations and tools.",
   "private": true,
   "type": "module",
   "main": "./index.js",
-  "files": ["index.js", "cordis.patch.yml"],
+  "engines": { "node": ">=22", "dsh": "^0.3.0-rc.4 || ^0.4.0-alpha.1" },
+  "exports": {
+    ".": "./index.js",
+    "./preset": "./preset.js",
+    "./sdk": { "types": "./lib/sdk.d.ts", "default": "./lib/sdk.js" },
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./preset/locale/*.json": "./locale/*.json",
+    "./preset/icon": "./icon.svg"
+  },
+  "files": ["index.js", "preset.js", "lib", "cordis.patch.yml", "locale", "icon.svg", "examples", "docs"],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" }
   },
   "scripts": {
-    "test": "node --check index.js"
+    "test": "node --test --test-isolation=none test/*.test.js",
+    "test:host": "node test/host.mjs"
   }
 }

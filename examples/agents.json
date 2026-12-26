@@ -1,0 +1,25 @@
+{
+  "agents": [
+    {
+      "id": "simple",
+      "name": "示例 · 字段映射",
+      "url": "http://127.0.0.1:7461/chat",
+      "protocol": "mapped",
+      "history": "delta",
+      "mapping": {
+        "request": { "body": {
+          "query": { "$": "prompt" },
+          "thread": { "$?": "remoteSessionId" },
+          "stream": true
+        } },
+        "eventKey": "data.kind",
+        "events": {
+          "opened": { "type": "session", "id": { "$": "data.thread" } },
+          "token": { "type": "text", "text": { "$": "data.payload.value" } },
+          "failed": { "type": "error" },
+          "closed": { "type": "done" }
+        }
+      }
+    }
+  ]
+}

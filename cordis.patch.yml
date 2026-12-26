@@ -1,3 +1,20 @@
 - insert:
     - id: dsh-sse-agent
       name: dsh-sse-agent
+      config: {}
+    - id: preset-sse-agent
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: sse-agent
+        name: SSE Agent
+        description: 使用已配置的远程 Agent 处理对话。
+        order: 7
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: The selected remote agent runs this conversation.
+              complete: true
+              includeRuntimeContext: false
+          - id: sse-agent-route
+            name: dsh-sse-agent/preset

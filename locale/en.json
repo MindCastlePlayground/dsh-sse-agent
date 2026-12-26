@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SSE Agent",
+    "description": "Set DSH_SSE_CONFIG and choose SSE Agent or a configured model in a new chat. The selected service receives conversation content. Local tools require explicit configuration."
+  }
+}

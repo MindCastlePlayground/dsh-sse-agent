@@ -1,5 +1,14 @@
-export const name = 'dsh-sse-agent'
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import { register } from './lib/adapter.js';
+import { routes } from './lib/config.js';
 
-export function apply(ctx) {
-  console.info(`[${name}] 已加载`)
+export const name = 'dsh-sse-agent';
+export const inject = ['llm', 'tools', 'agents'];
+
+export async function apply(ctx, config) {
+  const catalog = routes(config);
+  const require = createRequire(process.argv[1]);
+  const host = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-llm')).href);
+  register(ctx, catalog, host);
 }

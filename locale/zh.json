@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SSE Agent",
+    "description": "在新对话选择 SSE Agent，或从模型列表选择远端。通过 DSH_SSE_CONFIG 配置地址和协议。对话内容会发送给所选服务，本机工具需单独授权。"
+  }
+}
