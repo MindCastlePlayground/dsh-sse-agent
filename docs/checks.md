@@ -1,0 +1,93 @@
+# 验证一个新接入的 Agent
+
+从插件目录运行 `node checks/agent.mjs`，或从独立 Skill 目录运行 `node scripts/check.mjs`。两者接受相同参数。通过 npm 安装的包也提供 `dsh-sse-check` 命令。测试器使用 Node.js 22 及以上版本的内置模块。验证宿主时还要满足对应 DSH 的 Node 版本要求。
+
+## 选择验证范围
+
+| 命令选项 | 实际验证 | 请求范围 |
+| --- | --- | --- |
+| `--demo` | 自带服务和临时外挂，默认 17 个场景，另查加载及取消送达 | 仅本机回环示例 |
+| `--agent ID` | 发现外挂，验证配置、绑定协议、创建实例 | 不发业务请求 |
+| `--agent ID --replay success.sse --expect "正文片段"` | 用样本代替一次 SSE 响应，核对解析、正文和结束事件 | 不访问目标服务，不需要传输层凭据 |
+| `--agent ID --live` | 通过目标外挂执行真实请求，默认 `core` | 使用目标服务，可能产生费用 |
+| 追加 `--dsh-cli /path/to/@deepseek-ai/dsh/lib/bin.js` | 启动真实 DSH Web 进程，创建会话、选择预设和模型、发消息、检查完成事件和回复 | `smoke` 追加 1 轮，`core` 或 `full` 追加 4 轮 |
+
+`--adapters` 指定测试目录，可重复使用。`--config` 指向含 `agents` 或 `adapterDirs` 的配置文件。两者同时提供时命令行目录优先，配置中的 Agent 仍加载。显式指定任一项时不会混入默认目录或环境中的其他路由。两者都省略时沿用插件的环境变量和默认发现规则。`--agent` 使用路由的 `id`，单服务环境变量模式为 `default`。只用可信的插件和配置。加载与回放时会阻止普通 `fetch` 联网，JavaScript 外挂本身拥有本机代码执行权限，不能用这个机制隔离未知代码。
+
+`--replay` 接受包含空行分帧的原始 UTF-8 SSE 正文，不含 HTTP 响应头。先脱敏，保留事件名和字段类型。异步任务创建、续订或控制回传需要多次请求，请用本地服务或获准的 `--live`。回放成功只代表这份样本可用。请勿把凭据、私有内容放在 `--expect` 或命令行。用包中的 [回显样本](../examples/simple.sse) 可直接验证字段映射。
+
+```sh
+node checks/agent.mjs --agent simple --adapters ./examples/adapters --replay ./examples/simple.sse --expect "收到：你好"
+```
+
+## 对自己的服务运行
+
+以下示例假设外挂在 `./adapters`，ID 为 `my-agent`。先做加载和单轮检查，再做核心场景。生产服务可能存在自动操作，请在允许发送合成消息且不会执行实际业务动作的测试环境使用 `--live`。
+
+```sh
+node checks/agent.mjs --agent my-agent --adapters ./adapters
+node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite smoke
+node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core --with usage,remote --json
+node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core --dsh-cli /path/to/@deepseek-ai/dsh/lib/bin.js
+```
+
+`smoke` 仅运行 `hello`。`core` 包含下列 7 项。所有场景通过正式适配器执行，测试器提供会话存储和模拟的用户交互服务。每次运行重新生成随机口令。
+
+| 场景 | 通过条件 |
+| --- | --- |
+| `hello` | 收到含预期内容的正文，文本增量与最终文本一致，正常结束 |
+| `remember` | 在会话 A 写入随机口令，得到正确回复 |
+| `isolate` | 在 B 写入另一口令，回复中不混入 A 口令，已返回的远端会话 ID 不复用 |
+| `recall` | 回到 A，无提示口令时仍能给出原口令 |
+| `stream` | 收到至少两段正文增量，首段和段间耗时达标 |
+| `cancel` | 在首段正文处中止，适配器报告取消，不产生后续正文或正常终止 |
+| `recover` | 用刚中止的同一个会话再次发消息，正常收到新的口令 |
+
+`--first-ms 15000` 和 `--gap-ms 15000` 分别限制首段正文耗时和两段正文间的最长间隔。`--timeout-ms 60000` 限制每个场景总耗时。三个值均可改为正整数毫秒数。计时从发起本轮适配器调用开始。推理和心跳不算正文。多个增量可能被代理缓冲后集中送达，计时反映客户端收到数据的节奏。取消通过表示客户端停止，只有 `--demo` 还会核对服务端收到取消控制请求。要证明真实后台任务停止，需核对目标服务的任务状态。
+
+`--dsh-cli` 在临时 `DSH_HOME` 中加载插件和目标协议，使用新的随机口令复查 `hello` 或前四项。它禁用本机工具、交互回传和自动标题，检查 DSH 记录的提供方、模型 ID 和回复，不修改日常会话。该检查不覆盖 Desktop 界面。
+
+## 按需增加能力
+
+`--with` 在所选套组后增加指定场景，例如 `--suite smoke --with usage,image`。`--suite full` 一次要求全部 7 项核心场景与以下 7 项扩展。未实现的能力会导致失败，按实际声明选用。演示的 `full` 还会注入远端错误、提前断流、未授权本机工具三类异常，只有收到对应失败才算通过。
+
+| 场景 | 前提和检查 |
+| --- | --- |
+| `usage` | 收到协议用量事件，输入和输出为非负整数 |
+| `remote` | 服务端提供无副作用的回显工具，远端工具卡含本轮口令，随后有正常正文 |
+| `tool` | `tool.call` 后发起下一次请求，正确带上测试工具结果 |
+| `live` | `tool.request` 和回传接口在同一流内完成往返 |
+| `question` | 提出一次带选项的问题，测试器选中第一项，服务端复述对应口令 |
+| `permission` | 请求一次测试审批，测试器拒绝，服务返回 `denied` |
+| `image` | 路由开启 `images`，请求体中能找到原始 1×1 PNG 字节或其 Base64，且收到预期回复。此项不判断视觉理解，重编码或改走图片 URL 的协议需另验 |
+
+`tool` 和 `live` 需要测试路由的 `allowTools` 包含 `sse_check_echo`。测试器只提供这一个工具，接收 `{"value":"本轮口令"}`，生成提示词中没有的一次性回执，检查最终回复是否包含回执。不会执行目标指定的其他本机工具。远端自身能做什么取决于其部署权限。
+
+## 为专用 Agent 调整提示
+
+用 `--profile 文件.json` 替换对应场景的 `prompt` 或 `expect`。预期按正文子串匹配。`{{token}}` 代表本次随机口令。记忆和隔离场景必须保留随机口令校验，`recall` 提示中禁止出现口令。工具和提问的提示也需保留口令。`cancel`、`tool`、`live` 有固定判据，仅可改提示。不要在提示中放置真实账号或业务数据。
+
+```json
+{
+  "apiVersion": 1,
+  "cases": {
+    "hello": { "prompt": "查询公开样例文档的标题", "expect": "使用指南" },
+    "stream": { "prompt": "先写 {{token}}，再逐条概括样例文档的五个章节。" }
+  }
+}
+```
+
+## 读取结果
+
+`--json` 在标准输出写一个 JSON 对象，`mode` 表示验证层级，`results` 记录每项的 `id`、`ok`、耗时和失败码，`skipped` 列出未执行项。退出码 `0` 表示所选检查全部通过，`1` 表示检查失败，`2` 表示命令行、入口路径或测试配置无效。失败时停止后续请求。日志隐藏原始回复、提示、地址和异常正文。
+
+| 失败码 | 优先排查 |
+| --- | --- |
+| `CATALOG`、`NOT_FOUND` | 外挂后缀、目录、`apiVersion`、路由 ID 和协议注册 |
+| `CREDENTIAL`、`HTTP_…`、`CONNECT`、`CONTENT_TYPE` | 进程可见的凭据变量、访问权限、请求地址、SSE 响应头 |
+| `OFFLINE_NETWORK`、`REPLAY_REQUEST` | 在注册时发起网络请求，或用单响应回放测试多步协议 |
+| `ANSWER`、`ISOLATION`、`REPLAY_STATE` | 提示与预期、历史传递、会话标识、检查点 |
+| `EOF`、`PROTOCOL`、`REMOTE_ERROR` | 对照脱敏原始帧定位映射、错误和完成标记 |
+| `NOT_STREAMING`、`FIRST_SLOW`、`GAP_SLOW`、`TIMEOUT` | 代理缓冲、服务响应、正文拆分和耗时限制 |
+| `ECHO_NOT_ALLOWED`、`TOOL`、`TOOL_RESULT`、`CARD` | 回显工具权限、参数、调用 ID、回传路径、远端结果 |
+| `HOST`、`HOST_…` | DSH CLI 路径、Node 版本、会话创建、模型选择或宿主回复 |

@@ -38,6 +38,20 @@ dsh.cmd web --no-open
 
 已有 Agent 可以用单独的外挂文件[追加能力](docs/protocol.md#给已有-agent-追加能力)，原配置保持不变。只读取指定目录第一层符合后缀的常规文件。JavaScript 外挂拥有本地插件权限，使用可信文件和目录。JSON 外挂不能指定可执行的 `module`，可以引用已经注册的协议。详见[外挂开发与版本约定](docs/protocol.md#外挂开发)。
 
+## 让 Agent 自己完成接入
+
+将 [dsh-sse-connect](skills/dsh-sse-connect/SKILL.md) 交给能读自己项目的 Agent。仓库中直接使用该技能。跨项目时，在本目录执行 `npm run pack:skill`，把生成的 `dsh-sse-connect.zip` 交给对方。解压后从技能目录读取 `SKILL.md` 并运行 `node scripts/check.mjs --demo`。压缩包包含插件、类型定义、示例和测试器，运行测试只需要 Node.js 22 或更高版本。构建压缩包另需 Python 3。
+
+下面的命令从插件目录运行。第一条检查套组本身，第二条只加载目标外挂。第三条向实际服务发送测试消息，请使用获准的测试环境。
+
+```sh
+node checks/agent.mjs --demo
+node checks/agent.mjs --agent my-agent --adapters ./adapters
+node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core
+```
+
+更换测试提示、回放脱敏样本、指定扩展能力或用真实 DSH CLI 验证会话，见 [接入测试说明](docs/checks.md)。
+
 ## 选择接入方式
 
 | 已知的接口特征 | `protocol` | 支持范围 |
@@ -101,8 +115,8 @@ npm test
 npm run test:host
 node --expose-internals test/host.mjs C:\path\to\node_modules\@deepseek-ai\dsh\lib\bin.js
 npm run test:baselines
-npm pack
-npm run test:baselines -- .\dsh-sse-agent-0.2.0.tgz
+$package = npm pack --silent
+npm run test:baselines -- $package
 ```
 
 `npm test` 使用协议样本和本机 HTTP 示例。`test:host` 使用 Windows Desktop 随附的 CLI，也可以直接指定 CLI 和符合版本要求的 Node。每次测试都会新建临时 Web 配置，把插件包按真实名称放入该配置，依次验证预设、远端工具卡、本机工具续轮、实时回传和切换外挂。测试结束后移除临时配置。
