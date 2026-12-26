@@ -4,7 +4,7 @@
 
 ## 安装并试用
 
-在 DSH 的「插件 → 添加插件」选择本目录或 `npm pack` 生成的安装包。插件适用于 DSH `^0.3.0-rc.4 || ^0.4.0-alpha.1`。Desktop 和 Web 使用各自的插件配置。
+在 DSH 的「插件 → 添加插件」选择本目录或 `npm pack` 生成的安装包。DSH 0.2.x、0.3.x 和 0.4.x 共用一个包，包含预发布版。Desktop 和 Web 分别启用插件，可共享同一套外挂。
 
 1. 在本目录启动示例服务，运行 `node examples/server.mjs`。它只监听 `127.0.0.1:7461`，提供回显和异步任务两种示例。
 2. 将启动 DSH 的进程环境变量 `DSH_SSE_CONFIG` 设为 [examples/agents.json](examples/agents.json) 的绝对路径。重新启动对应宿主使变量生效。示例配置定义了 JSON 字段映射。
@@ -17,6 +17,26 @@
 $env:DSH_SSE_CONFIG = (Resolve-Path .\examples\agents.json).Path
 dsh.cmd web --no-open
 ```
+
+## 只增加文件，接入新 Agent
+
+默认外挂目录是 `$DSH_HOME/sse-agent/adapters/`，未设置 `DSH_HOME` 时为 `~/.dsh/sse-agent/adapters/`。把文件放进这个目录后重启 DSH。插件先注册所有协议和装饰器，再解析 Agent 的引用。可以把一组 Agent、协议和扩展做成一个文件，也可以拆开复用。移除时移出对应文件并重启。
+
+| 新增文件 | 适合的场景 | 可复制的示例 |
+| --- | --- | --- |
+| `*.agent.json` | 已有协议或只需转换请求、事件的字段 | [回显服务](examples/adapters/simple.agent.json) |
+| `*.agent.mjs` | 新协议、私有事件、多次订阅、专用校验或控制请求 | [任务服务与来源卡片](examples/adapters/demo.agent.mjs) |
+
+要在独立目录试用两种外挂，先运行 `node examples/server.mjs`，在本目录另开一个 PowerShell 窗口运行以下命令。需要在对应的 Web 配置中启用本插件。
+
+```powershell
+$env:DSH_SSE_ADAPTERS = (Resolve-Path .\examples\adapters).Path
+dsh.cmd web --no-open
+```
+
+新会话选择「SSE Agent」，模型列表会出现「示例 · 异步任务」和「示例 · 字段映射」。测试时请避免同时加载同名示例。使用 `DSH_SSE_ADAPTERS` 指定多个**绝对路径**时，Windows 用 `;`，其他系统用 `:` 分隔。也可在顶层配置 `adapterDirs` 数组。优先级为配置数组、环境变量、默认目录，`adapterDirs: []` 关闭自动发现。
+
+已有 Agent 可以用单独的外挂文件[追加能力](docs/protocol.md#给已有-agent-追加能力)，原配置保持不变。只读取指定目录第一层符合后缀的常规文件。JavaScript 外挂拥有本地插件权限，使用可信文件和目录。JSON 外挂不能指定可执行的 `module`，可以引用已经注册的协议。详见[外挂开发与版本约定](docs/protocol.md#外挂开发)。
 
 ## 选择接入方式
 
@@ -80,7 +100,11 @@ dsh.cmd web --no-open
 npm test
 npm run test:host
 node --expose-internals test/host.mjs C:\path\to\node_modules\@deepseek-ai\dsh\lib\bin.js
+npm run test:baselines
 npm pack
+npm run test:baselines -- .\dsh-sse-agent-0.2.0.tgz
 ```
 
-`npm test` 使用协议样本和本机 HTTP 示例。后两条宿主测试命令二选一。第一条使用 Windows Desktop 随附的 CLI，第二条使用指定 CLI 和当前 Node，版本须满足该 CLI 的要求。测试把本地入口放进临时 Web 配置，依次验证预设、远端工具和计划卡、本机工具续轮及保持 SSE 连接的实时回传。测试不会安装到日用配置。
+`npm test` 使用协议样本和本机 HTTP 示例。`test:host` 使用 Windows Desktop 随附的 CLI，也可以直接指定 CLI 和符合版本要求的 Node。每次测试都会新建临时 Web 配置，把插件包按真实名称放入该配置，依次验证预设、远端工具卡、本机工具续轮、实时回传和切换外挂。测试结束后移除临时配置。
+
+`test:baselines` 默认从总仓的 `.local/dsh-baselines/` 读取宿主，独立仓可设 `DSH_BASELINES_DIR`。各版本放在 `<版本号>/node_modules/@deepseek-ai/dsh/`，Windows 共用 `runtime/node_modules/node-win-x64/bin/node.exe`。版本目录会自动发现，缺少任一版本线或关键包混装会报错。不带参数使用工作树。传入本地 `npm pack` 生成的 `.tgz` 时，使用 `tar` 临时解包，同一份内容交给所有基线。

@@ -28,11 +28,12 @@ export function apply(ctx) {
 
 async function run(ctx) {
   await sleep(1200);
-  assert.equal((await ctx.llm.listModels('sse-agent'))[0].id, 'fixture');
+  assert.deepEqual((await ctx.llm.listModels('sse-agent')).map(item => item.id), ['fixture', 'alt']);
   const commands = ctx.sessionController.commands;
   const { sessionId } = await commands.create({ cwd: process.env.SSE_TEST_WORK, agentPreset: 'sse-agent' });
   const agent = ctx.agents.get(sessionId);
-  for (const turn of [1, 2, 3]) {
+  for (const turn of [1, 2, 3, 4]) {
+    if (turn === 4) await commands.selectModel({ sessionId, provider: 'sse-agent', model: 'alt' });
     const requestId = randomUUID();
     console.log('SSE_HOST_TURN', turn);
     await commands.prompt({ sessionId, requestId, mode: 'queue', content: [{ type: 'text', text: 'question ' + turn }] },
@@ -47,7 +48,8 @@ async function run(ctx) {
     const assistant = events.filter(e => e.type === 'assistant/message');
     const last = assistant.at(-1).data;
     assert.equal(last.message.source.provider, 'sse-agent');
-    assert.match(JSON.stringify(last.message.content), [/first answer/, /second answer/, /live answer/][turn - 1]);
+    assert.equal(last.message.source.model, turn === 4 ? 'alt' : 'fixture');
+    assert.match(JSON.stringify(last.message.content), [/first answer/, /second answer/, /live answer/, /fourth answer/][turn - 1]);
     if (turn === 1) {
       assert.equal(last.usage.inputTokens, 7);
       assert.match(JSON.stringify(assistant), /host fixture reasoning/);

@@ -6,13 +6,140 @@
 
 | 文件 | 负责的事情 |
 | --- | --- |
-| `index.js`、`preset.js`、`lib/adapter.js` | 向 DSH 注册模型、预设和展示工具，管理活跃流和生命周期 |
+| `index.js`、`preset.js`、`lib/host.js`、`lib/adapter.js` | 适配宿主选择和工具接口，管理模型、会话和活跃流 |
+| `lib/catalog.js` | 发现外挂，注册和绑定协议、组合装饰器，创建单轮协议实例 |
 | `lib/input.js` | 从 DSH 历史恢复远端标识，投影消息、附件和本轮可用工具 |
 | `lib/transport.js`、`lib/sse.js` | 发送 HTTP、处理字节分片、事件边界、控制请求、取消及明确声明的续接 |
 | `lib/sdk.js`、`lib/mapping.js`、各协议模块 | 每次请求创建独立协议对象，翻译请求与事件。类型入口为 [sdk.d.ts](../lib/sdk.d.ts) |
 | `lib/run.js`、`lib/interactions.js` | 汇总工具、原生分块、审批问答、用量和会话回放状态 |
 
 DSH 把一个会话分成多轮，一轮又可能需要多次模型调用。远端的一个 HTTP 流可以跨越多个 DSH 步骤。展示工具和下一步模型请求轮流从同一个流读取。远端调用 ID 与本地展示 ID 分离，只有所属 Agent、展示工具名和本地调用 ID 全部匹配，插件才提供远端结果。
+
+## 外挂开发
+
+核心对外暴露第 1 版注册接口。一个适配器目录可以同时放多个供应商的文件。只有第一层的 `*.agent.json` 和 `*.agent.mjs` 作为入口。其他辅助脚本由入口按相对路径导入，因此可以把一个完整适配器连同自身依赖放在单独的目录。
+
+### 一个文件接入新服务
+
+下面的文件保存为 `review.agent.json`，将地址替换成服务的真实入口。服务使用 POST 接受 `{"query":"…"}`，通过 SSE 的 `event: token` 推送原始文本，以 `event: end` 结束。结束事件也需要至少一行 `data:`。
+
+```json
+{
+  "apiVersion": 1,
+  "agents": [{
+    "id": "review",
+    "url": "https://agent.example.org/run",
+    "protocol": "mapped",
+    "mapping": {
+      "request": { "body": { "query": { "$": "prompt" } } },
+      "raw": true,
+      "events": {
+        "token": { "type": "text", "text": { "$": "data" } },
+        "end": { "type": "done" }
+      }
+    }
+  }]
+}
+```
+
+### 复用协议与能力
+
+JavaScript 入口导出 `apiVersion = 1` 和 `register(api)`。注册函数可异步执行。宿主提供内置协议、SSE 解析器和 JSON 映射函数，不需要从插件安装目录导入源码。以下文件可以单独保存为 `acme.agent.mjs`。
+
+```js
+export const apiVersion = 1;
+
+export function register(api) {
+  api.protocol('acme.v1', route => {
+    const base = api.builtins['agent-v1'](route);
+    return {
+      ...base,
+      request(input) {
+        const plan = base.request(input);
+        return { ...plan, body: { ...plan.body, project: route.project } };
+      },
+    };
+  }, route => {
+    if (typeof route.project !== 'string') throw new Error('缺少 project');
+  });
+
+  api.decorate('acme.review', codec => ({
+    ...codec,
+    extensions: {
+      ...codec.extensions,
+      async 'acme.reviewed'(event, ctx) {
+        await ctx.reply(event.id, { received: true });
+        return [{ type: 'card', kind: 'review', title: '审阅结果', data: event.summary }];
+      },
+    },
+  }));
+
+  api.agent({
+    id: 'acme-main', name: '审阅助手', project: 'main',
+    url: 'https://agent.example.org/run', replyUrl: '/reply',
+    protocol: 'acme.v1', use: ['acme.review'],
+  });
+}
+```
+
+| 接口 | 行为 |
+| --- | --- |
+| `api.protocol(name, factory, validate?)` | 定义协议。加载时对每条引用它的路由执行可选的校验，发起请求时才调用工厂 |
+| `api.decorate(name, wrap)` | 定义可复用的装饰器。每轮按 `use` 从左到右传入上一步的协议对象和路由，返回完整的新协议对象 |
+| `api.extend(id, names)` | 将装饰器追加给已声明或稍后声明的 Agent，保留原文件和原有顺序 |
+| `api.agent(entry)` | 添加模型。字段与主配置中的单条 Agent 相同，可带私有配置 |
+| `api.builtins`、`api.project`、`api.parseSSE` | 复用内置协议工厂、JSON 字段映射和底层解析器 |
+| `ctx.reply(id, data)` | 扩展事件回传，使用标准控制信息以及 `type: "extension.result"`、`name`、`id`、`data`。需要 `replyUrl` 或协议的 `reply()` |
+| `{ type: 'card', kind, title, data }` | 使用原生工具卡展示任意分类的远端结果。卡片不具有执行权限 |
+
+### 给已有 Agent 追加能力
+
+假设旧配置已有 ID 为 `research` 的 Agent。新增 `sources.agent.mjs` 即可为它解释私有来源事件。移除该文件并重启即可恢复原配置。
+
+```js
+export const apiVersion = 1;
+
+export function register(api) {
+  api.decorate('vendor.sources', codec => ({
+    ...codec,
+    extensions: {
+      ...codec.extensions,
+      'vendor.sources': data => [{ type: 'citation', title: '资料来源', data }],
+    },
+  }));
+  api.extend('research', ['vendor.sources']);
+}
+```
+
+若装饰器由其他文件提供，也可单独增加一个 `*.agent.json`，内容为 `{"apiVersion":1,"extend":{"research":["vendor.sources"]}}`。同一个装饰器只挂一次。原 Agent 的 `use` 排在最前，其余按目录和文件名顺序追加。添加能力不会直接改变端点、凭据或本机工具授权。
+
+先载入主配置中的 Agent，再按目录顺序和文件名顺序注册外挂。引用在全部注册结束后解析，声明文件可排在协议文件之前。既有 `module` 仍可包裹指定协议，然后再应用 `use`。每个宿主实例使用独立的注册表。Agent ID、协议名、装饰器名分别要求唯一，不允许替换内置协议。版本错误、缺少引用或重名会中止加载并报错。请为第三方名称添加自己的前缀。
+
+工厂和装饰器每次调用都可以创建新的闭包。会话标识、游标和工具状态应保存在闭包或检查点里。模块顶层是共享的，不能存放单轮状态。切换租户、改变检查点格式或更换同名协议的服务语义时，请更新该路由的 `scope`。路由标识包含有序的 `use`，改变装饰器组合后旧检查点不再复用。
+
+### 自定义订阅流程
+
+服务需要分阶段订阅、专用分帧处理或自定义恢复逻辑时，协议工厂可直接返回 `stream(input, io)` 异步生成器。它负责发出标准事件和明确的 `done`，同时可以使用 `reply`、`cancel`、`extensions`、`checkpoint` 和 `restore`。该模式由生成器自己管理续接，框架不会另外调用 `request/decode/end/resume`。
+
+```js
+api.protocol('acme.job', () => ({
+  async *stream(input, io) {
+    const job = await io.json({ body: { messages: input.messages, requestId: input.runId } });
+    io.started();
+    for (const channel of job.channels) {
+      for await (const frame of io.frames({ method: 'GET', url: channel })) {
+        if (frame.event === 'token') yield { type: 'text', text: frame.data };
+        if (frame.event === 'failed') throw new Error('远端任务失败');
+        if (frame.event === 'complete') { yield { type: 'done' }; return; }
+      }
+    }
+  },
+}));
+```
+
+`io.json` 和 `io.frames` 统一处理同源检查、凭据、取消和 HTTP 状态。发 JSON 时填写 `body`，纯文本、表单、二进制等使用 `rawBody`，二者只能选一个。服务已接受任务而第一次订阅尚未建连时调用 `io.started()`，使中止路径能够发送取消请求。使用其他库时把 `io.signal` 传给它，在生成器的 `finally` 中释放资源。外挂自己发出的网络请求由外挂管理，核心的同源约束只适用于内置请求接口。
+
+完整类型从 `dsh-sse-agent/sdk` 导入，见 [sdk.d.ts](../lib/sdk.d.ts)。可通过 `await loadCatalog({ adapterDirs: [绝对路径] })` 加载一组测试外挂，再用 `await createCodec(catalog.get(id))` 创建新的协议对象。现成的 [JSON 示例](../examples/adapters/simple.agent.json) 和 [JavaScript 示例](../examples/adapters/demo.agent.mjs) 可配合包内的 [本机服务](../examples/server.mjs) 运行。
 
 ## 推荐协议 agent-v1
 

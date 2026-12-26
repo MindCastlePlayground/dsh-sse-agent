@@ -7,11 +7,14 @@ export interface RequestPlan {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /** Mutually exclusive with body. Forwarded directly to fetch. */
+  rawBody?: string | Uint8Array | URLSearchParams | FormData | Blob;
 }
-export interface Route {
+export interface AgentDefinition {
   id: string;
   url: string;
-  protocol: string;
+  protocol?: string;
+  use?: string[];
   name?: string;
   model?: string;
   module?: string;
@@ -32,6 +35,7 @@ export interface Route {
   mapping?: { request: RequestPlan; events: Record<string, unknown>; eventKey?: string; raw?: boolean; doneData?: string };
   [option: string]: unknown;
 }
+export interface Route extends AgentDefinition { protocol: string }
 export interface AgentInput {
   sessionId: string;
   remoteSessionId?: string;
@@ -71,12 +75,14 @@ export type AgentEvent =
   | { type: 'tool.call' | 'tool.request'; id: string; name: string; arguments: string | Record<string, Json> }
   | { type: 'question'; id: string; questions: Question[] }
   | { type: 'permission'; id: string; reason: string }
+  | { type: 'card'; kind: string; title?: string; data: Json }
   | { type: 'progress' | 'plan' | 'artifact' | 'citation' | 'subagent' | 'diff' | 'terminal' |
       'command' | 'task' | 'handoff' | 'state'; title?: string; data: Json }
   | { type: 'extension'; name: string; data: Json };
 export interface StreamApi {
   signal: AbortSignal;
   json(plan: RequestPlan): Promise<unknown>;
+  frames(plan: RequestPlan): AsyncGenerator<Frame>;
   started(): void;
 }
 export interface Control {
@@ -87,24 +93,53 @@ export interface Control {
 }
 export type Reply = Control & { id: string } & (
   { type: 'permission.result'; approved: boolean } |
+  { type: 'extension.result'; name: string; data: Json } |
   { type: 'question.result'; answers: { id: string; selected: string[]; custom?: string }[] } |
   { type: 'tool.result'; isError: boolean; content: { type: 'text'; text: string }[] }
 );
-export interface Codec {
-  request(input: AgentInput, api: StreamApi): Awaitable<RequestPlan>;
-  decode(frame: Frame, api: StreamApi): Awaitable<AgentEvent[]>;
-  end?(api: StreamApi): Awaitable<AgentEvent[]>;
+export interface ExtensionContext {
+  name: string;
+  input: AgentInput;
+  signal: AbortSignal;
+  reply(id: string, data: Json): Promise<void>;
+}
+export interface Lifecycle {
   restore?(state: Json): Awaitable<void>;
   checkpoint?(): Json | undefined;
   reply?(reply: Reply): Awaitable<RequestPlan & { url: string }>;
   cancel?(control: Control): Awaitable<RequestPlan & { url: string }>;
-  resume?(control: Control, api: StreamApi): Awaitable<RequestPlan & { method: 'GET'; url: string }>;
-  extensions?: Record<string, (data: Json, ctx: { name: string; input: AgentInput; signal: AbortSignal }) => Awaitable<AgentEvent[]>>;
+  extensions?: Record<string, (data: Json, ctx: ExtensionContext) => Awaitable<AgentEvent[]>>;
 }
-export type Factory = (route: Route, base?: (route: Route) => Codec) => Awaitable<Codec>;
+export interface Codec extends Lifecycle {
+  request(input: AgentInput, api: StreamApi): Awaitable<RequestPlan>;
+  decode(frame: Frame, api: StreamApi): Awaitable<AgentEvent[]>;
+  end?(api: StreamApi): Awaitable<AgentEvent[]>;
+  resume?(control: Control, api: StreamApi): Awaitable<RequestPlan & { method: 'GET'; url: string }>;
+}
+export interface StreamCodec extends Lifecycle {
+  stream(input: AgentInput, api: StreamApi): Awaitable<AsyncIterable<AgentEvent>>;
+}
+export type AnyCodec = Codec | StreamCodec;
+export type Protocol = (route: Route) => Awaitable<AnyCodec>;
+export type Factory = (route: Route, base?: Protocol) => Awaitable<AnyCodec>;
+export type Decorator = (codec: AnyCodec, route: Route) => Awaitable<AnyCodec>;
+export interface AdapterApi {
+  readonly apiVersion: 1;
+  readonly builtins: typeof protocols;
+  readonly project: typeof project;
+  readonly parseSSE: typeof parseSSE;
+  protocol(name: string, factory: Protocol, validate?: (route: Route) => Awaitable<void>): void;
+  decorate(name: string, wrap: Decorator): void;
+  extend(id: string, names: string[]): void;
+  agent(entry: AgentDefinition): void;
+}
+export type Register = (api: AdapterApi) => Awaitable<void>;
+export const apiVersion: 1;
+export function loadCatalog(config?: { agents?: AgentDefinition[]; adapterDirs?: string[] },
+  env?: Record<string, string | undefined>): Promise<Map<string, Route>>;
 export function parseSSE(body: ReadableStream<Uint8Array>, options?: { signal?: AbortSignal; maxEventBytes?: number }): AsyncGenerator<Frame>;
 export function project(template: unknown, source: unknown): unknown;
-export function createCodec(route: Route): Promise<Codec>;
+export function createCodec(route: Route): Promise<AnyCodec>;
 export function agentV1(): Codec;
 export function mapped(route: Route): Codec;
 export function openaiChat(): Codec;
