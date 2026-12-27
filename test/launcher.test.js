@@ -91,3 +91,14 @@ test('invalid explicit Node overrides never fall back to the valid runtime', () 
     assert.match(result.stderr, /DSH_SSE_NODE/);
   }
 });
+
+test('automated setup requires an explicit live test and rejects mixed inspection arguments', () => {
+  for (const args of [['--connect', '--agent', 'local-test', '--adapters', adapters],
+    ['--inspect', '--live'], ['--inspect', '--connect'], ['--connect', '--demo']]) {
+    const result = launch([...args, '--json']);
+    assert.equal(result.status, 2);
+    assert.equal(JSON.parse(result.stdout).code, 'ARGUMENTS');
+  }
+  assert.ok(!existsSync(join(home, 'profiles')));
+  assert.ok(!existsSync(join(home, 'sse-agent')));
+});

@@ -1,11 +1,19 @@
 ---
 name: dsh-sse-connect
-description: 指导一个已有 Agent 根据自己的源码、接口文档或脱敏 SSE 样本，把自身接入 DeepSeek Harness（DSH）的 SSE Agent 插件。用于生成独立外挂、映射私有事件、接通会话与工具、回放样本、运行接入验收，或排查接入后的断流、串话与工具回传问题。
+description: 指导一个已有 Agent 根据自己的源码、接口文档或脱敏 SSE 样本，把自身接入 DeepSeek Harness（DSH）的 SSE Agent 插件。用于从仓库地址自动下载、安装并启用插件、生成独立外挂、映射私有事件、接通会话与工具、回放样本、运行接入验收，或排查接入后的断流、串话与工具回传问题。
 ---
 
 # 把自己接入 DSH
 
 在自己的项目中交付可加载的外挂，保留服务的真实行为。DSH 0.2.x、0.3.x、0.4.x 共用该插件和第 1 版外挂接口。优先使用 Skill 自带启动器，Windows 调用 `Start.cmd`，macOS / Linux 调用 `sh Start.command`，无需让用户自行安装开发工具。下文以 Windows PowerShell 为例，启动器相对于本 Skill 目录，`./adapters` 和样本路径相对于自己的项目。跨目录调用时使用绝对路径。不要把测试样本或凭据放在技能安装目录。
+
+## 收到“把你自己接入 DSH”时
+
+1. 直接执行接入。只有仓库地址时，按[根目录 CONNECT.md](https://github.com/MindCastlePlayground/dsh-sse-agent/blob/main/CONNECT.md)取得并校验对应的发布套件。已解压套件有 `scripts/plugin.sha256` 和匹配版本的 `.tgz`，可直接使用。不要让用户构建、复制插件路径或手工安装 Skill。
+2. 在 DSH 实际运行的主机上执行 `.\Start.cmd --inspect --json`。核对 `target`、`home` 和 `destination`。有明确目标时用 `--target web` 或 `--target desktop`。不要把远端 Agent 的临时目录当作用户的 DSH 主机。
+3. 查清下文的接口契约，在自己的项目中新建专用交付目录。只放本次可信的外挂和相对依赖，不放整个仓库、凭据、测试样本或符号链接。将必要依赖打包为可运行文件，使用稳定的服务地址，确保实际 DSH 进程有权使用所需的凭据环境变量。
+4. 获准安装和向该服务发送测试消息后，运行 `.\Start.cmd --connect --agent my-agent --adapters "交付目录的绝对路径" --live --json`。按实际能力追加 `--with` 等参数。该命令包含下面的加载、首轮和核心检查，不必重复计费。检查首个失败阶段，修复后继续。不能把本机示例当作目标 Agent。
+5. 确认目标配置中的插件已启用，隔离宿主验证了指定模型和回复。用可用的宿主管理工具重载或正常启动 DSH，核对真实新会话。保留进行中的任务，勿强制结束用户进程。不要把仅写入配置说成运行中的窗口已经生效。返回用户可选的模型名、服务状态和验证范围。
 
 ## 先查自己提供的接口
 
@@ -37,9 +45,9 @@ description: 指导一个已有 Agent 根据自己的源码、接口文档或脱
 
 只引用凭据环境变量名。不要在配置、URL、日志或样本中留下密钥。使用动态端口时，从服务启动结果读取实际地址，交付前切换至目标环境的稳定入口。默认不发送系统上下文，不开放本地工具。服务端已执行的工具映射成 `tool.start` / `tool.result`，避免二次执行。DSH 执行后新开请求用 `tool.call`，原流等待回传用 `tool.request` 和已确认的回复接口。仅开放明确授权的工具。错误映射为 `error`，只有明确成功才发 `done`。不能把断开连接当作正常结束，也不能在断线后重发创建任务的请求。
 
-## 逐层验证
+## 单独验证和排错
 
-Windows x64 离线包包含所需运行时。轻量包优先寻找 DSH Desktop 运行时。缺少可用运行时的 Windows x64 机器可直接使用[离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect-win-x64.zip)。若有现成 Node.js 22+，也可用 `node scripts/check.mjs` 代替启动器。
+Windows x64 离线包包含所需运行时。轻量包优先寻找 DSH Desktop 运行时。缺少可用运行时的 Windows x64 机器可直接使用[离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect-win-x64.zip)。若有现成 Node.js 22+，也可用 `node scripts/check.mjs` 代替启动器。
 
 把命令中的 `my-agent`、目录和样本换成实际值。先验证加载。单请求协议有脱敏样本时，再检查真实帧能否解码和正常结束。
 
@@ -61,4 +69,4 @@ Windows x64 离线包包含所需运行时。轻量包优先寻找 DSH Desktop �
 
 如需编译或打包依赖，在自己的项目中完成并交付可以直接运行的文件。交付外挂及相对依赖、所需环境变量名、运行命令和通过或受阻的具体场景。分别标明回放、真实接口、DSH 宿主以及支持的扩展。记录首段和最大间隔，区分客户端已停与服务端已取消。禁止把未运行的场景记为通过。
 
-发布包含已构建的 `.tgz`。运行启动器后选择 1 复制路径，在 DSH 的“插件 → 添加插件”安装并点“立即启用”。从源码使用时可选择 [插件目录](../../)。把外挂放入 `$DSH_HOME/sse-agent/adapters/`（默认 `~/.dsh/sse-agent/adapters/`）或用 `DSH_SSE_ADAPTERS` 指向独立目录的绝对路径。重启对应宿主，新会话选择 **SSE Agent** 和自己的模型 ID。仅在获得目标环境的安装授权后更改日常配置。回退时移出本次新增的文件并重启。
+自动接入成功时无需再次安装。手动交付时，发布包内含已构建的 `.tgz`，启动器菜单的 1 可复制安装路径。从源码使用时可选择 [插件目录](../../)。把外挂放入 `$DSH_HOME/sse-agent/adapters/`（默认 `~/.dsh/sse-agent/adapters/`）或用 `DSH_SSE_ADAPTERS` 指向独立目录的绝对路径。重启对应宿主，新会话选择 **SSE Agent** 和自己的模型 ID。仅在获得目标环境的安装授权后更改日常配置。回退时移出本次新增的文件并重启。

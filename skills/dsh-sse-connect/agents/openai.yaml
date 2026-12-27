@@ -1,4 +1,4 @@
 interface:
   display_name: "接入 DSH SSE Agent"
   short_description: "根据自己的 SSE 接口生成独立外挂，并验证多轮对话、流式响应和工具回传"
-  default_prompt: "使用 $dsh-sse-connect 检查你自己的接口，在独立目录生成 DSH 外挂，运行适用的接入测试，交付结果和未验证项。"
+  default_prompt: "使用 $dsh-sse-connect 把你自己接入本机 DSH，按真实接口完成适配、安装启用和对话验证，告诉我在哪里选择你。"

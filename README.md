@@ -2,15 +2,27 @@
 
 将第三方 Agent 接入 DSH 原生会话、模式菜单、模型选择器和工具流程。兼容 DSH 0.2.x、0.3.x、0.4.x。每个 Agent 通过独立文件描述接口，新增适配无需修改插件核心。
 
-## 普通用户从这里开始
+## 发给目标 Agent 的一句话
+
+复制以下整句，发给能在 DSH 所在机器上运行命令、读写文件的目标 Agent。
+
+```text
+请按 https://github.com/MindCastlePlayground/dsh-sse-agent 的 CONNECT.md 把你自己接入我本机的 DSH，自动下载安装并启用插件、适配你的真实接口、完成测试，最后告诉我在哪里选你。
+```
+
+**接到请求的 Agent 请从 [CONNECT.md](https://github.com/MindCastlePlayground/dsh-sse-agent/blob/main/CONNECT.md) 开始执行。** 下载已打包的套件，确认目标宿主，按自己的接口新增独立外挂。接入命令会验证真实接口、安装并启用插件、部署外挂，最后在隔离的 DSH 会话里检查模型和回复。无需用户下载、构建或手动复制路径。
+
+目标 Agent 需要可调用的执行入口及相应权限。若它不能在本机运行命令，可将同一请求和接口资料交给有本机权限的编程助手。已有会话或正在运行的宿主可能需要重载。不要把密钥发进聊天。
+
+## 手动安装或离线使用
 
 **下载一个 ZIP，完整解压即可。** 插件、接入 Skill、示例和测试器已打包，无需编译、安装 npm 依赖或 Python。
 
 | 下载 | 适用环境 |
 | --- | --- |
-| [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect.zip) | 已安装 DSH Desktop 或具备 Node.js 22+ 的机器。支持 Windows、macOS 和 Linux 启动脚本 |
-| [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-connect-win-x64.zip) | Windows x64，无需在系统安装 Node.js。内含官方运行时，适合换机或交给另一台设备上的 Agent |
-| [仅下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.3.1/dsh-sse-agent-0.3.1.tgz) | 已有外挂，只需安装或更新插件 |
+| [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect.zip) | 已安装 DSH Desktop 或具备 Node.js 22+ 的机器。支持 Windows、macOS 和 Linux 启动脚本 |
+| [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect-win-x64.zip) | Windows x64，无需在系统安装 Node.js。内含官方运行时，适合换机或交给另一台设备上的 Agent |
+| [仅下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-agent-0.4.0.tgz) | 已有外挂，只需安装或更新插件 |
 
 1. 打开解压后的 `dsh-sse-connect` 目录。Windows 双击 **Start.cmd**，macOS 双击 **Start.command**，Linux 运行 `sh Start.command`。启动器自动执行本机自检。
 2. 输入 **1** 并回车，复制插件路径。在 DSH 的 **插件 → 添加插件** 中粘贴，安装后点 **立即启用**。
@@ -55,7 +67,7 @@ dsh.cmd web --no-open
 
 已有 Agent 可以用单独的外挂文件[追加能力](docs/protocol.md#给已有-agent-追加能力)，原配置保持不变。只读取指定目录第一层符合后缀的常规文件。JavaScript 外挂拥有本地插件权限，使用可信文件和目录。JSON 外挂不能指定可执行的 `module`，可以引用已经注册的协议。详见[外挂开发与版本约定](docs/protocol.md#外挂开发)。
 
-## 让 Agent 自己完成接入
+## 单独运行接入测试
 
 将 [dsh-sse-connect](skills/dsh-sse-connect/SKILL.md) 交给能读自己项目的 Agent。发布包中直接运行启动器。需要重复执行测试时，在 Windows 使用 `.\Start.cmd --demo`，在 macOS / Linux 使用 `sh Start.command --demo`。
 
@@ -127,7 +139,7 @@ node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core
 
 ## 开发与验证
 
-以下步骤只供维护者构建和发布。`npm run pack:skill` 用 Python 3 生成轻量包，`npm run pack:win` 同时制作 Windows x64 离线包。后者会从 [Node.js 官方发行目录](https://nodejs.org/dist/v24.24.0/) 读取预构建压缩包，核对固定 SHA-256，只随包分发 `node.exe` 和原始 `LICENSE`。缓存放在 `.local/node-release/`，运行启动器时不会下载依赖。
+以下步骤只供维护者构建和发布。发布新版本时，将根目录 `CONNECT.md` 中的版本和两份 ZIP 的 SHA-256 更新为打包器的输出，再从公开链接校验。`npm run pack:skill` 用 Python 3 生成轻量包，`npm run pack:win` 同时制作 Windows x64 离线包。后者会从 [Node.js 官方发行目录](https://nodejs.org/dist/v24.24.0/) 读取预构建压缩包，核对固定 SHA-256，只随包分发 `node.exe` 和原始 `LICENSE`。缓存放在 `.local/node-release/`，运行启动器时不会下载依赖。
 
 ```powershell
 npm test

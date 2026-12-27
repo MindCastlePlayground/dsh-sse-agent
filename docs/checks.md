@@ -1,5 +1,23 @@
 # 验证一个新接入的 Agent
 
+## 从仓库地址自动接入
+
+收到接入请求的 Agent 先读 [CONNECT.md](https://github.com/MindCastlePlayground/dsh-sse-agent/blob/main/CONNECT.md)。以下命令在完整解压的发布套件中运行。macOS 和 Linux 将 `.\Start.cmd` 换成 `sh Start.command`。
+
+```powershell
+.\Start.cmd --inspect --json
+.\Start.cmd --connect --agent my-agent --adapters "D:\MyAgent\dsh-adapters" --live --json
+```
+
+- `--inspect` 只识别 DSH、插件版本、配置位置与外挂目录，校验包内安装文件。`action` 可能是首次安装 `install`、升级 `upgrade`、启用 `enable` 或复用 `reuse`。
+- `--connect` 接受一个只含待安装外挂与依赖的目录。目标必须允许合成消息。默认发送 7 个核心场景，包含首条 `hello`，再用真实 DSH 运行时和安装好的插件，在独立 Web 配置下发送 4 条消息。`--with`、`--profile` 和各项时间限制可按下文指定。
+- 用 `--target desktop` 或 `--target web` 指定宿主。自定义位置可传 `--desktop-exe` 和应用可执行文件的绝对路径，或 `--dsh-cli` 和 npm 安装的 `@deepseek-ai/dsh/lib/bin.js`。Web 也可通过 `--target web --desktop-exe 路径` 使用 Desktop 随附的 CLI 和包管理器。
+- `--json` 输出单个结果。只有退出码为 0 且 `ok: true` 才通过。`stage` 指示当前阶段，`checks` 记录接口场景和耗时，`host` 记录隔离宿主的实际对话。`activation: "saved"` 表示目标配置已保存，`hostMode: "isolated-web"` 说明验证使用的宿主。运行中窗口须另外确认已加载新路由。
+- 核心测试不通过时不安装。相同文件可复用，内容冲突报 `DEPLOY_CONFLICT`。部署后若发现 ID 重复、插件安装失败或宿主测试失败，只回收本轮新增且未被改写的外挂文件。已由 DSH 安装的共享插件会保留。根据 `installedVersion`、`enabled` 和实际错误核对当前状态。若有用户配置覆盖或禁用了插件入口，先查 `PROFILE_OVERRIDE`。
+- 外挂和插件包分别保存在实际外挂目录和 `$DSH_HOME/sse-agent/packages`。后者供 DSH 的包管理器再次安装时读取。清理解压目录不影响这两处文件。
+
+## 单项测试
+
 在解压后的 `dsh-sse-connect` 文件夹中直接调用启动器。Windows 示例使用 PowerShell，macOS / Linux 将 `.\Start.cmd` 替换为 `sh Start.command`。Windows x64 离线版提供完整运行时。轻量版可使用 DSH Desktop 自带运行时，或现成的 Node.js 22+。
 
 ```powershell

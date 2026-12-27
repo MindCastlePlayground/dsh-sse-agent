@@ -9,7 +9,8 @@ const validPath = value => typeof value === 'string' && isAbsolute(value);
 const fail = () => new Error('DSH 宿主验证失败，请检查路由配置和 DSH 版本');
 
 // No request data is passed to the CLI or its output streams.
-export async function checkHost({ cli, agent, dirs = [], config, cases, timeoutMs = 60000, signal }) {
+export async function checkHost({ cli, desktopExe, source = root, environment = process.env,
+  agent, dirs = [], config, cases, timeoutMs = 60000, signal }) {
   if (!validPath(cli) || typeof agent !== 'string' || !agent || !Array.isArray(dirs) ||
       dirs.some(dir => !validPath(dir)) || (config !== undefined && !validPath(config)) ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647 ||
@@ -37,11 +38,13 @@ export async function checkHost({ cli, agent, dirs = [], config, cases, timeoutM
   };
   try {
     const profile = join(home, 'profiles', 'web');
-    const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    const manifest = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
+    if (manifest.name !== 'dsh-sse-agent' || !Array.isArray(manifest.files) ||
+        manifest.files.some(item => typeof item !== 'string' || !/^[\w-][\w.-]*$/.test(item))) throw fail();
     const installed = join(profile, 'node_modules', manifest.name);
     await mkdir(installed, { recursive: true });
     for (const item of ['package.json', ...manifest.files]) {
-      await cp(join(root, item), join(installed, item), { recursive: true });
+      await cp(join(source, item), join(installed, item), { recursive: true });
     }
     await writeFile(join(profile, 'package.json'), JSON.stringify({
       name: 'dsh-profile-web', private: true, dependencies: { [manifest.name]: manifest.version },
@@ -55,19 +58,20 @@ export async function checkHost({ cli, agent, dirs = [], config, cases, timeoutM
       `export { apiVersion, register } from ${JSON.stringify(pathToFileURL(join(installed, 'checks', 'host-probe.mjs')).href)};\n`);
     const dataFile = join(home, 'input.json');
     const resultFile = join(home, 'result.jsonl');
-    await writeFile(dataFile, JSON.stringify({ agent, dirs, config, originalConfig: process.env.DSH_SSE_CONFIG,
-      originalAdapters: process.env.DSH_SSE_ADAPTERS, originalHome: process.env.DSH_HOME, cases, timeoutMs }), { mode: 0o600 });
+    await writeFile(dataFile, JSON.stringify({ agent, dirs, config, originalConfig: environment.DSH_SSE_CONFIG,
+      originalAdapters: environment.DSH_SSE_ADAPTERS, originalHome: environment.DSH_HOME, cases, timeoutMs }), { mode: 0o600 });
     const patch = join(home, 'probe.json');
     await writeFile(patch, JSON.stringify([
       ...['session-title-llm', 'session-title-first-prompt-llm', 'session-title-all-prompts-llm']
         .map(id => ({ id, disabled: true })),
       { insert: [{ id: 'sse-host-check', name: join(installed, 'checks', 'host-probe.mjs') }] },
     ]));
-    const env = { ...process.env, DSH_HOME: home, DSH_SSE_ADAPTERS: addons,
-      SSE_HOST_ORIGINAL_URL: process.env.DSH_SSE_URL,
+    const env = { ...environment, DSH_HOME: home, DSH_SSE_ADAPTERS: addons,
+      SSE_HOST_ORIGINAL_URL: environment.DSH_SSE_URL,
       SSE_HOST_DATA: dataFile, SSE_HOST_RESULT: resultFile, SSE_HOST_WORK: work };
     for (const key of ['DSH_SSE_CONFIG', 'DSH_SSE_URL', 'DSH_PROFILE', 'DSH_PROFILE_DIR', 'ELECTRON_RUN_AS_NODE']) delete env[key];
-    child = spawn(process.execPath, ['--expose-internals', cli, 'web', '--patch', patch, '--no-open', '--port', '0'], {
+    if (desktopExe) env.ELECTRON_RUN_AS_NODE = '1';
+    child = spawn(desktopExe ?? process.execPath, ['--expose-internals', cli, 'web', '--patch', patch, '--no-open', '--port', '0'], {
       env, cwd: work, windowsHide: true, detached: process.platform !== 'win32', stdio: 'ignore',
     });
     const closed = new Promise((resolve, reject) => {

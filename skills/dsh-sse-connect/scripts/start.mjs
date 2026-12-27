@@ -32,9 +32,9 @@ function instruction() {
   return [
     '请读取「' + join(kit, 'SKILL.md') + '」，按自己的真实接口把你接入 DeepSeek Harness。',
     '在自己的项目中新增独立外挂，若需编译或打包依赖，请自行完成并交付可直接运行的文件。不要改 DSH 或插件核心。凭据仅通过环境变量引用。',
-    '使用「' + start + '」运行加载检查，在已获授权的测试服务上运行 smoke、core 及适用的扩展测试。',
-    '若你和 DSH 在同一台机器且已获准安装，将验证过的外挂及依赖放入「' + destination + '」，保留已有文件。',
-    '否则交付可直接复制的外挂目录。说明模型 ID、服务启动方式、所需环境变量、验证结果和未通过项。',
+    '使用「' + start + '」执行 --inspect --json。若能管理本机 DSH 且获准测试，按 Skill 使用 --connect 自动验证接口、安装启用并验证 DSH 会话。',
+    '默认目标为「' + destination + '」，以 --inspect 实际结果为准，保留已有文件。',
+    '无法在目标机安装时交付可直接复制的外挂目录。说明模型 ID、服务启动方式、所需环境变量、验证结果和未通过项。',
   ].join('');
 }
 
@@ -79,7 +79,10 @@ async function start() {
   return 0;
 }
 
-if (process.argv.length === 2) {
+if (['--inspect', '--connect'].includes(process.argv[2])) {
+  const { connect } = await import(pathToFileURL(join(runtime, 'checks/connect.mjs')).href);
+  process.exitCode = await connect(kit, process.argv.slice(2));
+} else if (process.argv.length === 2) {
   process.exitCode = await start();
 } else if (process.argv.length === 3 && process.argv[2] === '--example') {
   const { demoServer } = await import(pathToFileURL(join(runtime, 'examples/server.mjs')).href);
