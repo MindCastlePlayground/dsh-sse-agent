@@ -16,7 +16,8 @@ $ProgressPreference = 'SilentlyContinue'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('dsh-sse-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 $zip = Join-Path $work 'kit.zip'
-Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect-win-x64.zip' -OutFile $zip
+$url = 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect-win-x64.zip'
+Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
 if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'bbb406794280bbbf3a3399997d1dfc19bb1a2c00bc4e2b99416f292c1dd7cec0') { throw 'ZIP checksum mismatch' }
 Expand-Archive -LiteralPath $zip -DestinationPath $work
 $kit = Join-Path $work 'dsh-sse-connect'
@@ -42,12 +43,16 @@ sh "$kit/Start.command" --inspect --json
 
 Windows 离线版自带运行时。轻量版复用 Desktop 或 Node.js 22+。使用 GitHub 连接器时也可直接获取[该版附件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/tag/v0.4.0)，核对以上对应摘要。不要执行未经校验的远程脚本。
 
+若 PowerShell 下载遇到 TLS 或代理错误，使用当前环境已获准访问 GitHub 的 HTTPS 客户端下载同一地址，例如 `curl.exe -fLsS --proto "=https" --proto-redir "=https" $url -o $zip`。保留证书验证，下载成功后继续从 SHA-256 检查开始。若已有校验通过的套件，直接复用。
+
 核对 `target`、`home`、`profile`、`destination`。已明确指定的环境优先。默认沿用 `DSH_PROFILE`，未设置时优先识别 Desktop。若自动识别不符，给识别与接入命令同时加上对应参数。
 
 - Desktop 可指定 `--target desktop --desktop-exe "DeepSeek Harness 可执行文件的绝对路径"`。
 - Web 可指定 `--target web --dsh-cli "已安装的 @deepseek-ai/dsh/lib/bin.js 绝对路径"`。Web 使用 Desktop 附带的 CLI 时改用 `--target web --desktop-exe "应用可执行文件的绝对路径"`。仅有 Web CLI 时，确保它能找到自己所需的 pnpm。
 - 如果早期 Desktop 不支持管理命令，使用已授权的宿主 `plugin_manager` 安装本包并启用，保留安装包供包管理器复用。若需手动验证，参照[独立验证流程](docs/checks.md)，不要把 Web 的结果算作旧版 Desktop 安装成功。
 - 自定义数据目录用该宿主已有的 `DSH_HOME`。不要重置其他配置，也不要因失败切换到另一套配置宣告成功。
+
+若 `--inspect` 返回 `DSH_RUNTIME`，先确认当前会话有权启动 DSH 的子进程。某些编程工具的沙箱允许下载与解压，但会阻止进程启动。看到 `spawn EPERM` 等权限错误时，通过工具正常的授权流程取得执行权限，使用同一个 `DSH_HOME` 重试识别即可，无需重新下载。若进程可运行，再核对实际安装位置、宿主版本和配置文件。仅能浏览网页的 Agent 需要在 DSH 主机上有执行能力的助手配合。
 
 ## 2. 用你自己的接口制作外挂
 
@@ -77,5 +82,5 @@ sh "$kit/Start.command" --connect --agent my-agent --adapters "/absolute/path/to
 
 - 检查退出码为 0，`ok`、`enabled` 为真，`stage` 为 `complete`。核对 `agent`、`installedVersion`、`checks` 和 `host` 四轮结果。`--inspect`、示例或离线回放不代表目标服务已接通。
 - `activation: "saved"` 表示选定配置已保存。实际对话验证使用临时 Web 配置，保护用户已有会话。若可调用目标 DSH 的 `plugin_manager`，核对组合包、提供方和预设，按宿主能力重载。只在用户授权范围内正常启动或重启目标宿主，保留正在进行的任务，不强行终止进程。实际窗口已打开时，确认新会话能选中目标模型并收到回复。无法验证窗口时明确说明。
-- 向用户报告已连接的 Agent 显示名、模型 ID、所在宿主、服务保持运行的方式以及验证范围。使用入口为 **新会话 → SSE Agent → 模型 → 你的显示名**。必要时仅说明仍需用户处理的登录、权限或安全重启。不要把密钥、会话原文、终端完整日志发给用户。
+- 向用户报告已连接的 Agent 显示名、模型 ID、所在宿主、服务保持运行的方式以及验证范围。入口为 **新会话 → SSE Agent**。输入框右下角显示 **请选择模型** 时直接选你的显示名。已有默认模型时，点当前模型名，再点 **模型** 进入列表。必要时仅说明仍需用户处理的登录、权限或安全重启。不要把密钥、会话原文、终端完整日志发给用户。
 - 发布包缓存位于 `$DSH_HOME/sse-agent/packages`。只要服务、外挂与依赖都已独立部署，即可清理本次下载的临时目录。回退时仅移出本次新增的外挂，其他 Agent 可能仍在使用共享插件。
