@@ -3,6 +3,7 @@ import { appendFile, readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createCodec } from '../lib/sdk.js';
 import { loadTarget } from './target.mjs';
+import { verifyDirectHistory } from './session.mjs';
 
 // This module is loaded both as a disposable adapter and as a disposable Host plugin.
 export const apiVersion = 1;
@@ -29,8 +30,7 @@ function guarded(codec) {
   return result;
 }
 
-export async function register(api) {
-  const input = await data();
+async function originalRoute(input) {
   const env = { ...process.env };
   delete env.DSH_SSE_CONFIG;
   delete env.DSH_SSE_ADAPTERS;
@@ -41,6 +41,11 @@ export async function register(api) {
   if (input.originalHome) env.DSH_HOME = input.originalHome;
   const route = await loadTarget(input, env);
   if (!route) throw new Error('找不到待验证路由');
+  return route;
+}
+
+export async function register(api) {
+  const route = await originalRoute(await data());
   api.protocol('host-check-codec', async () => guarded(await createCodec(route)));
   // Keep transport settings and credentials by reference. The original codec owns its bindings.
   const { module, use, allowTools, protocol, info, key, replyUrl, ...settings } = route;
@@ -56,6 +61,7 @@ export function apply(ctx) {
 async function run(ctx) {
   const input = await data();
   const sessions = new Map();
+  const evidence = new Map();
   // Allow the preset and provider to finish mounting before issuing commands.
   await sleep(1200);
   const commands = ctx.sessionController.commands;
@@ -97,11 +103,20 @@ async function run(ctx) {
       const end = events.at(-1);
       if (end?.data?.reason?.kind !== 'completed') throw new Error('对话未完成');
       stage = 'model';
-      const message = events.findLast(e => e.type === 'assistant/message')?.data?.message;
+      const replies = events.filter(e => e.type === 'assistant/message').map(e => e.data.message);
+      const message = replies.at(-1);
       if (message?.source?.provider !== 'sse-agent' || message.source.model !== input.agent) throw new Error('模型不匹配');
       stage = 'text';
-      const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
+      const text = replies.flatMap(m => m.content).filter(b => b.type === 'text').map(b => b.text).join('');
       if (!text.includes(item.expect) || (item.forbid !== undefined && text.includes(item.forbid))) throw new Error('文本不匹配');
+      if (input.verifyDirect) {
+        stage = 'direct';
+        evidence.set(item.id, { cursor: message.source.replayState?.response?.remoteSessionId,
+          text: [{ role: 'user', text: item.prompt }, { role: 'assistant', text }] });
+        if (item.id === 'recall') {
+          await verifyDirectHistory(await originalRoute(input), evidence, AbortSignal.timeout(input.timeoutMs));
+        }
+      }
       await appendFile(process.env.SSE_HOST_RESULT, JSON.stringify({ index, elapsedMs: Date.now() - started }) + '\n', { mode: 0o600 });
       index++;
     }

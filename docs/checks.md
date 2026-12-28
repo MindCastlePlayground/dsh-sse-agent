@@ -16,6 +16,18 @@
 - 核心测试不通过时不安装。相同文件可复用，内容冲突报 `DEPLOY_CONFLICT`。部署后若发现 ID 重复、插件安装失败或宿主测试失败，只回收本轮新增且未被改写的外挂文件。已由 DSH 安装的共享插件会保留。根据 `installedVersion`、`enabled` 和实际错误核对当前状态。若有用户配置覆盖或禁用了插件入口，先查 `PROFILE_OVERRIDE`。
 - 外挂和插件包分别保存在实际外挂目录和 `$DSH_HOME/sse-agent/packages`。后者供 DSH 的包管理器再次安装时读取。清理解压目录不影响这两处文件。
 
+## 从 Agent 自己的记录验证双向透明
+
+支持原生历史的外挂在 `--connect --live` 或单独的 `--live --suite core` / `full` 后加 `--verify-direct`。需要 `delivery: "direct"` 和只读的 `readSession` 实现。测试前会检查这两项，缺失时不发送模型请求。使用独立的、允许测试的原生服务和工作区。
+
+1. 在会话 A 记住随机口令，在 B 使用另一个口令，回到 A 续问。两次 A 的原生标识必须相同，B 必须不同。
+2. 从原生服务读取这两条新会话，逐条核对角色、用户原文、助手可见正文和顺序。多出的前缀、历史重送、漏字、空格或换行变化都会导致失败。结果只记录状态，不输出原文和原生标识。
+3. `--connect` 会对安装后的隔离 DSH 再做相同核对。只有两组都通过才返回 `directVerified: true`。验证只增加读请求。已声明共享目录的接口测试会使用临时空目录。
+
+`DIRECT_ROUTE`、`DIRECT_READER` 表示路由或读回能力缺失。`DIRECT_ID`、`DIRECT_RESUME`、`DIRECT_ISOLATION` 分别指缺失原生标识、续聊换会话或不同会话共用标识。`DIRECT_EVIDENCE` 表示缺少可比较的正文，`DIRECT_READ` 表示读回失败，`DIRECT_HISTORY` 表示历史不符。隔离宿主的读回错误会标记 `hostStage: "direct"`。
+
+此项覆盖两组文本会话。工具、工作区访问、审批、取消以及 Desktop 窗口的实际操作需分别验证。参考 [OpenCode 实测方法](direct.md)。
+
 ## 单项测试
 
 在解压后的 `dsh-sse-connect` 文件夹中直接调用启动器。Windows 示例使用 PowerShell，macOS / Linux 将 `.\Start.cmd` 替换为 `sh Start.command`。Windows x64 离线版提供完整运行时。轻量版可使用 DSH Desktop 自带运行时，或现成的 Node.js 22+。

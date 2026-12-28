@@ -1,8 +1,10 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rmdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import { createCodec } from '../lib/sdk.js';
 import { loadTarget } from './target.mjs';
-import { carriesImage, CheckError, createSuite, runCase, verify } from './session.mjs';
+import { carriesImage, CheckError, createSuite, runCase, verify, verifyDirectHistory } from './session.mjs';
 
 const options = workerData;
 const controller = new AbortController();
@@ -16,6 +18,12 @@ let recording;
 let requests = 0;
 let streams = 0;
 let sentImage = false;
+const workspaces = [];
+async function workspace() {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-sse-check-'));
+  workspaces.push(dir);
+  return dir;
+}
 
 // All adapter I/O should go through the SDK. This guard is not a sandbox for untrusted JavaScript.
 globalThis.fetch = async (url, init) => {
@@ -56,8 +64,14 @@ function diagnosis(error) {
 try {
   const route = await loadTarget(options);
   verify(route, 'NOT_FOUND');
-  await createCodec(route);
+  const probe = await createCodec(route);
   verify(!blocked, blocked);
+  if (options.verifyDirect) {
+    id = 'direct';
+    verify(route.delivery === 'direct', 'DIRECT_ROUTE');
+    verify(typeof probe.readSession === 'function', 'DIRECT_READER');
+    id = 'catalog';
+  }
   if (options.mode === 'replay') {
     try { recording = await readFile(options.replay); }
     catch { throw new CheckError('REPLAY_FILE'); }
@@ -66,7 +80,7 @@ try {
     delete route.headerEnv;
   }
   send({ id, ok: true });
-  const suite = createSuite(route, globalThis.fetch, controller.signal);
+  const suite = createSuite(route, globalThis.fetch, controller.signal, { verifyDirect: options.verifyDirect, workspace });
   try {
     for (const item of options.cases) {
       id = item.id;
@@ -80,11 +94,26 @@ try {
       else verify(streams > 0, 'NO_SSE');
       if (id === 'image') verify(sentImage, 'IMAGE_NOT_SENT');
       send({ id, ok: true, ...metrics });
+      if (options.verifyDirect && id === 'recall') {
+        id = 'direct';
+        metrics = {};
+        send({ start: id });
+        await verifyDirectHistory(route, suite.direct, controller.signal);
+        send({ id, ok: true });
+      }
     }
     id = 'cleanup';
     metrics = {};
   } finally {
-    await suite.bridge.dispose();
+    try { await suite.bridge.dispose(); }
+    finally {
+      let failed = false;
+      for (const dir of workspaces) {
+        try { await rmdir(dir); }
+        catch { failed = true; }
+      }
+      if (failed) throw new CheckError('WORKSPACE_CLEANUP');
+    }
   }
   verify(!suite.ctx.cancelFailed, 'CANCEL_CONTROL');
   send({ done: true });

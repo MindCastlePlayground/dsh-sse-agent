@@ -18,6 +18,7 @@ const help = [
   '默认仅加载指定外挂。--adapters 可重复。仅运行可信外挂，JavaScript 具有本机权限。',
   '--demo 使用本机示例，默认 full。--replay 仅回放一次响应。',
   '--live 会向目标服务发送测试消息，默认 core，可能产生费用或触发远端行为。',
+  '--verify-direct 在 live core/full 中核对目标原生会话历史。',
   '--dsh-cli 指定 DSH 的 lib/bin.js，额外发送 1 或 4 轮消息，使用临时 Web 配置。',
 ].join('\n');
 const string = { type: 'string' };
@@ -43,7 +44,7 @@ async function parse() {
   const { values: v } = parseArgs({ args, options: {
     help: { ...flag, short: 'h' }, json: flag, demo: flag, live: flag, agent: string,
     adapters: { ...string, multiple: true }, config: string, replay: string, expect: string,
-    suite: string, with: string, profile: string, 'dsh-cli': string,
+    suite: string, with: string, profile: string, 'dsh-cli': string, 'verify-direct': flag,
     'first-ms': string, 'gap-ms': string, 'timeout-ms': string,
   } });
   if (v.help) return;
@@ -52,6 +53,7 @@ async function parse() {
   requireArg(v.demo ? !v.agent && !v.config && !v.adapters && !v.live && !v.replay : Boolean(v.agent));
   requireArg(Boolean(v.replay) === Boolean(v.expect) && !(v.live && v.replay));
   requireArg(!v.profile || v.live);
+  requireArg(!v['verify-direct'] || (v.live && !v.demo && !v.replay && ['core', 'full'].includes(v.suite ?? 'core')));
   requireArg(!v.with || v.suite !== 'full');
   if (!v.demo && !v.live) requireArg(!v.suite && !v.with && !v['dsh-cli'] && !v['first-ms'] && !v['gap-ms']);
   if (v['dsh-cli']) requireArg((await stat(v['dsh-cli'])).isFile());
@@ -66,7 +68,7 @@ async function parse() {
     { id: 'replay', session: 'replay', prompt: 'DSH SSE replay', expect: v.expect },
   ] : [];
   return {
-    mode, cases, agent: v.agent, config: v.config && resolve(v.config), dirs: (v.adapters ?? []).map(d => resolve(d)),
+    mode, cases, verifyDirect: v['verify-direct'], agent: v.agent, config: v.config && resolve(v.config), dirs: (v.adapters ?? []).map(d => resolve(d)),
     replay: v.replay && resolve(v.replay), cli: v['dsh-cli'] && resolve(v['dsh-cli']),
     firstMs: budget('first-ms', 15000), gapMs: budget('gap-ms', 15000), timeoutMs: budget('timeout-ms', 60000),
     hostCases: v['dsh-cli'] && scenarios(spec).filter(c => ['hello', 'remember', 'isolate', 'recall'].includes(c.id)),
@@ -159,7 +161,7 @@ async function main() {
     catch { report({ id: 'cleanup', ok: false, code: 'CLEANUP' }); }
   }
   if (signal.signal.aborted && passed()) report({ id: 'runner', ok: false, code: 'CANCELLED' });
-  const expected = ['catalog', ...options.cases.map(c => c.id), ...(options.hostCases ?? []).map(c => 'host.' + c.id)];
+  const expected = ['catalog', ...options.cases.flatMap(c => options.verifyDirect && c.id === 'recall' ? [c.id, 'direct'] : [c.id]), ...(options.hostCases ?? []).map(c => 'host.' + c.id)];
   const skipped = expected.filter(id => !rows.some(row => row.id === id));
   const ok = passed() && !skipped.length;
   if (json) console.log(JSON.stringify({ mode, ok, results: rows, skipped }));

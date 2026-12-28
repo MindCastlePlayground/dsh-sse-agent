@@ -14,15 +14,21 @@
 
 目标 Agent 需要可调用的执行入口及相应权限。若它不能在本机运行命令，可将同一请求和接口资料交给有本机权限的编程助手。已有会话或正在运行的宿主可能需要重载。不要把密钥发进聊天。
 
+## 优先保留两端的原生行为
+
+有原生会话的 Agent 推荐使用 [双向透明接入](docs/direct.md)。DSH 继续负责显示消息、工具步骤、提问与审批。目标 Agent 使用自己的身份、历史、模型和工具，只收到本轮用户原文及匹配的结构化结果。它自己执行的操作仍受它的权限策略约束。
+
+支持读取原生历史时，接入命令加 `--verify-direct`，同时核对新建会话、续聊、隔离、消息顺序和原文。可参考 [OpenCode 2.x 独立外挂](examples/opencode/opencode.agent.mjs)，它直接连接本机服务，无需再启一个桥接进程。普通用户仍只需发送上面一句话。
+
 ## 手动安装或离线使用
 
 **下载一个 ZIP，完整解压即可。** 插件、接入 Skill、示例和测试器已打包，无需编译、安装 npm 依赖或 Python。
 
 | 下载 | 适用环境 |
 | --- | --- |
-| [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect.zip) | 已安装 DSH Desktop 或具备 Node.js 22+ 的机器。支持 Windows、macOS 和 Linux 启动脚本 |
-| [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect-win-x64.zip) | Windows x64，无需在系统安装 Node.js。内含官方运行时，适合换机或交给另一台设备上的 Agent |
-| [仅下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-agent-0.4.0.tgz) | 已有外挂，只需安装或更新插件 |
+| [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect.zip) | 已安装 DSH Desktop 或具备 Node.js 22+ 的机器。支持 Windows、macOS 和 Linux 启动脚本 |
+| [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect-win-x64.zip) | Windows x64，无需在系统安装 Node.js。内含官方运行时，适合换机或交给另一台设备上的 Agent |
+| [仅下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-agent-0.5.0.tgz) | 已有外挂，只需安装或更新插件 |
 
 1. 打开解压后的 `dsh-sse-connect` 目录。Windows 双击 **Start.cmd**，macOS 双击 **Start.command**，Linux 运行 `sh Start.command`。启动器自动执行本机自检。
 2. 输入 **1** 并回车，复制插件路径。在 DSH 的 **插件 → 添加插件** 中粘贴，安装后点 **立即启用**。
@@ -131,6 +137,7 @@ node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core
 - `id` 是稳定的 DSH 模型标识。`model` 是第三方模型名。不同端点、模型、模块、`scope` 或 DSH 会话不会共用保存的远端标识。切换账号或租户时也请更换 `scope` 或 `id`。
 - `url` 是完整请求地址。`tokenEnv` 指定 Bearer 令牌的环境变量名，`headerEnv` 为任意认证头映射变量名。凭据只在请求时读取。请使用可信 HTTPS 服务，避免把秘密写入地址、配置、模块日志或会话。
 - `history` 默认为 `full`，发送可见的对话历史和工具记录。远端已保存上下文时选 `delta`，收到远端会话标识后只发送新增内容。DSH 的系统提示、开发者消息和额外上下文默认不发送，`includeContext: true` 会扩大共享范围。用户粘贴的文本、文件路径和已有工具结果仍可能含敏感信息。
+- `delivery: "direct"` 专用于有原生会话的 Agent，默认采用增量模式，禁止混入系统上下文或完整历史。只在授权共享本机目录时增加 `workspace: "session"`。
 - `images: true` 开启图片输入，按接口转换为 Base64。文件按 DSH 的文件引用文本传输。模型上下文容量和推理强度只填服务端实际支持的值。
 - `allowTools` 默认为空。只有名单与 DSH 当前实际提供的工具重合时才会把定义交给远端。需要更多本机工具时，在具有这些工具的模式下选择 SSE 模型。工具仍受 DSH 的权限和沙箱策略约束。
 - `replyUrl` 和 `cancelUrl` 由配置指定，默认不发送控制请求。`timeoutMs` 是可选的整轮时限，包含等待用户的时间。`maxEventBytes` 默认为 2 MiB。`unknown` 可设为 `record`、`card` 或 `error`，默认把未知扩展放进 DSH 会话回放数据。

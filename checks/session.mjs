@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createAdapter } from '../lib/adapter.js';
 import { DISPLAY, PROVIDER } from '../lib/config.js';
+import { readSession } from '../lib/transport.js';
 
 const echo = {
   name: 'sse_check_echo', description: 'Return a one-time verification receipt for the supplied value.',
@@ -37,20 +38,24 @@ const text = value => ({ type: 'text', text: value });
 const content = blocks => blocks.filter(b => b.type === 'text').map(b => b.text).join('');
 
 // Keep one production adapter and store for the entire suite, including recovery after cancellation.
-export function createSuite(route, send, signal) {
+export function createSuite(route, send, signal, { verifyDirect = false, workspace } = {}) {
   const ctx = { agents: new Map(), get(name) { return this.services[name]; },
     logger: { warn() { ctx.cancelFailed = true; } } };
   const bridge = createAdapter(ctx, new Map([[route.id, route]]), { fetch: send });
-  return { route, sessions: new Map(), ctx, bridge, signal };
+  return { route, sessions: new Map(), ctx, bridge, signal, direct: verifyDirect ? new Map() : undefined, workspace };
 }
 
-export async function runCase({ route, sessions, ctx, bridge, signal }, item, limits, metrics) {
+export async function runCase({ route, sessions, ctx, bridge, signal, direct, workspace }, item, limits, metrics) {
   const { id, mark, session } = item;
   const localTool = id === 'tool' || id === 'live';
   if (localTool) verify(route.allowTools.includes(echo.name), 'ECHO_NOT_ALLOWED');
   if (id === 'image') verify(route.images === true, 'IMAGE_NOT_ENABLED');
   if (!sessions.has(session)) {
     const actor = { session: { id: randomUUID() }, messages: [] };
+    if (route.delivery === 'direct' && route.workspace === 'session') {
+      verify(workspace, 'WORKSPACE');
+      actor.session.header = { cwd: await workspace() };
+    }
     ctx.agents.set(actor.session.id, actor);
     sessions.set(session, actor);
   }
@@ -75,7 +80,7 @@ export async function runCase({ route, sessions, ctx, bridge, signal }, item, li
     } },
   };
   const { stream } = await bridge.adapter.prepareCall(PROVIDER, route.id);
-  let last, answer = '', cursor, complete = false;
+  let last, answer = '', allText = '', cursor, complete = false;
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   const timer = setTimeout(() => controller.abort(new CheckError('TIMEOUT')), limits.timeoutMs);
@@ -101,6 +106,7 @@ export async function runCase({ route, sessions, ctx, bridge, signal }, item, li
         if (chunk.type === 'finish') finish = chunk;
       }
       verify(finish && content(blocks) === deltas, 'INCOMPLETE');
+      allText += deltas;
       const response = finish.replayState?.response;
       verify(response?.sessionId === sessionId && response.key === route.key, 'REPLAY_STATE');
       cursor = response.remoteSessionId;
@@ -122,7 +128,7 @@ export async function runCase({ route, sessions, ctx, bridge, signal }, item, li
           verify(display && response.pending, 'CARD');
           const result = await display.result();
           verify(!result.isError && result.content?.length, 'CARD');
-          if (args.remoteId && content(result.content).includes(mark)) remote++;
+          if (display.current.remoteId && content(result.content).includes(mark)) remote++;
           output = result.content;
         } else {
           verify(localTool && block.name === echo.name && !receipt && args.value === mark &&
@@ -146,6 +152,9 @@ export async function runCase({ route, sessions, ctx, bridge, signal }, item, li
     if (id === 'permission') verify(permissions === 1, 'PERMISSION');
     if (id === 'usage') verify(uses > 0, 'USAGE');
     Object.assign(agent, { messages, cursor });
+    if (direct && ['remember', 'isolate', 'recall'].includes(id)) {
+      direct.set(id, { cursor, text: [{ role: 'user', text: item.prompt }, { role: 'assistant', text: allText }] });
+    }
   } catch (error) {
     const expected = id === 'cancel' ? error === cancelled && metrics.deltas === 1 :
       Object.hasOwn(faults, id) && error.message === faults[id];
@@ -159,4 +168,29 @@ export async function runCase({ route, sessions, ctx, bridge, signal }, item, li
   if (limits.mode === 'replay' || Object.hasOwn(faults, id)) return;
   verify(metrics.firstMs <= limits.firstMs, 'FIRST_SLOW');
   verify(metrics.maxGapMs <= limits.gapMs, 'GAP_SLOW');
+}
+
+// Compare complete native histories with the actual visible turns. Keep all text and IDs in memory.
+export async function verifyDirectHistory(route, evidence, signal, read = readSession) {
+  verify(route.delivery === 'direct', 'DIRECT_ROUTE');
+  const remember = evidence?.get('remember'), isolate = evidence?.get('isolate'), recall = evidence?.get('recall');
+  const hasId = value => typeof value === 'string' && value.length > 0;
+  verify(remember && isolate && recall && [remember, isolate, recall].every(turn => hasId(turn.cursor)), 'DIRECT_ID');
+  const hasText = turn => Array.isArray(turn.text) && turn.text.length === 2 &&
+    turn.text[0]?.role === 'user' && turn.text[1]?.role === 'assistant' &&
+    turn.text.every(message => typeof message.text === 'string' && message.text.length > 0);
+  verify([remember, isolate, recall].every(hasText), 'DIRECT_EVIDENCE');
+  verify(remember.cursor === recall.cursor, 'DIRECT_RESUME');
+  verify(remember.cursor !== isolate.cursor, 'DIRECT_ISOLATION');
+  let histories;
+  try {
+    histories = await Promise.all([read(route, remember.cursor, signal), read(route, isolate.cursor, signal)]);
+  } catch (error) {
+    if (error?.code === 'NO_SESSION_READER') throw new CheckError('DIRECT_READER');
+    throw new CheckError('DIRECT_READ');
+  }
+  const expected = [...remember.text, ...recall.text];
+  const matches = (actual, wanted) => Array.isArray(actual) && actual.length === wanted.length &&
+    actual.every((entry, i) => entry?.role === wanted[i].role && entry?.text === wanted[i].text);
+  verify(matches(histories[0], expected) && matches(histories[1], isolate.text), 'DIRECT_HISTORY');
 }

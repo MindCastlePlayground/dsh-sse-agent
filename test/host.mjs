@@ -100,7 +100,7 @@ try {
     '    "vendor.plan": event => [{ type: "plan", data: event.data }],',
     '  } }));',
     '  api.agent(' + JSON.stringify({ id: 'fixture', url: 'http://127.0.0.1:' + port + '/run',
-      protocol: 'fixture', history: 'delta', replyUrl: '/reply', allowTools: ['sse_fixture_echo'] }) + ');',
+      protocol: 'fixture', delivery: 'direct', workspace: 'session', replyUrl: '/reply', allowTools: ['sse_fixture_echo'] }) + ');',
     '}',
   ].join('\n'));
   await writeFile(join(addons, 'z-alternate.agent.json'), JSON.stringify({ apiVersion: 1, extend: { fixture: ['plans'] }, agents: [
@@ -137,6 +137,8 @@ try {
   assert.match(JSON.stringify(reply.content), /streamed/);
   assert.match(requests[0].ua, /deepseek-harness\//);
   assert.equal(requests[0].input.remoteSessionId, undefined);
+  assert.equal(requests[0].input.workspace, work);
+  assert.deepEqual(requests[0].input.messages.map(m => [m.role, m.content]), [['user', [{ type: 'text', text: 'question 1' }]]]);
   assert.deepEqual(requests[0].input.tools.map(t => t.name), ['sse_fixture_echo']);
   assert.equal(requests[1].input.remoteSessionId, 'remote-test');
   assert.deepEqual(requests[1].input.messages.map(m => m.role), ['user']);

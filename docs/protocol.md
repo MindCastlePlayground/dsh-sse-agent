@@ -2,6 +2,12 @@
 
 拿到第三方样本后，先确定谁保存会话、谁真正执行每个工具、哪一帧代表执行结束。以脱敏的完整交互编写测试，保留事件边界、字段类型、调用 ID 对应关系和错误帧。只要能把请求和回复翻译成下表的事件，就能复用其余实现。
 
+## 原生会话的推荐方式
+
+有可恢复原生会话时先读[双向透明接入](direct.md)。`delivery: "direct"` 只提交本轮用户消息和已关联的工具结果，要求返回稳定的 `session` 事件。`api.userText(input)` 严格提取一条纯文本，结构化接口用 `input.messages`。`workspace: "session"` 允许把本机目录作为 `input.workspace` 交给可信 Agent。其他路由仍按现有 `history` 工作。
+
+`io.frames(plan, onOpen)` 在 SSE 响应头通过检查后才调用 `onOpen`，适合先订阅再投递。提交只需检查状态时用 `io.send(plan)`，需要返回内容时用 `io.json(plan)`。`cancel` 仅在确知已无本轮可中止任务时可返回 `null`。服务已经停止时发 `cancelled`，宿主终止当前轮并保留排队的消息。原生历史验证用 `readSession(id, io)`，平时聊天不会调用。见 [SDK 类型](../lib/sdk.d.ts)。
+
 ## 各层职责
 
 | 文件 | 负责的事情 |

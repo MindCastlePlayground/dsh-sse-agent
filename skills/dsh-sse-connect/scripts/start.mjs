@@ -31,6 +31,7 @@ function instruction() {
     ? '当前 DSH 已配置的外挂目录' : join(home, 'sse-agent', 'adapters');
   return [
     '请读取「' + join(kit, 'SKILL.md') + '」，按自己的真实接口把你接入 DeepSeek Harness。',
+    '优先复用原生会话、模型、工具与权限，保留用户原文并接通 DSH 的原生交互。可读回原生历史时使用 --verify-direct 核对两端。',
     '在自己的项目中新增独立外挂，若需编译或打包依赖，请自行完成并交付可直接运行的文件。不要改 DSH 或插件核心。凭据仅通过环境变量引用。',
     '使用「' + start + '」执行 --inspect --json。若能管理本机 DSH 且获准测试，按 Skill 使用 --connect 自动验证接口、安装启用并验证 DSH 会话。',
     '默认目标为「' + destination + '」，以 --inspect 实际结果为准，保留已有文件。',

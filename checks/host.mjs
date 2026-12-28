@@ -10,7 +10,7 @@ const fail = () => new Error('DSH 宿主验证失败，请检查路由配置和 
 
 // No request data is passed to the CLI or its output streams.
 export async function checkHost({ cli, desktopExe, source = root, environment = process.env,
-  agent, dirs = [], config, cases, timeoutMs = 60000, signal }) {
+  agent, dirs = [], config, cases, timeoutMs = 60000, signal, verifyDirect = false }) {
   if (!validPath(cli) || typeof agent !== 'string' || !agent || !Array.isArray(dirs) ||
       dirs.some(dir => !validPath(dir)) || (config !== undefined && !validPath(config)) ||
       !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647 ||
@@ -58,7 +58,7 @@ export async function checkHost({ cli, desktopExe, source = root, environment = 
       `export { apiVersion, register } from ${JSON.stringify(pathToFileURL(join(installed, 'checks', 'host-probe.mjs')).href)};\n`);
     const dataFile = join(home, 'input.json');
     const resultFile = join(home, 'result.jsonl');
-    await writeFile(dataFile, JSON.stringify({ agent, dirs, config, originalConfig: environment.DSH_SSE_CONFIG,
+    await writeFile(dataFile, JSON.stringify({ agent, dirs, config, verifyDirect, originalConfig: environment.DSH_SSE_CONFIG,
       originalAdapters: environment.DSH_SSE_ADAPTERS, originalHome: environment.DSH_HOME, cases, timeoutMs }), { mode: 0o600 });
     const patch = join(home, 'probe.json');
     await writeFile(patch, JSON.stringify([
@@ -88,7 +88,7 @@ export async function checkHost({ cli, desktopExe, source = root, environment = 
     // Only fixed labels and validated timings may cross the process boundary.
     const rows = (await readFile(resultFile, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
     const last = rows.at(-1);
-    if (code !== 0 && ['session', 'prompt', 'timeout', 'completion', 'model', 'text'].includes(last.failure)) {
+    if (code !== 0 && ['session', 'prompt', 'timeout', 'completion', 'model', 'text', 'direct'].includes(last.failure)) {
       rows.pop();
       if (last.index !== rows.length || !cases[last.index]) throw fail();
     }

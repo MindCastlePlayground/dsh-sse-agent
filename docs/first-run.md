@@ -1,6 +1,6 @@
 # 从零把一个第三方 Agent 接入 DSH
 
-SSE Agent 0.4.0 支持 DSH 0.2.x、0.3.x、0.4.x。想让目标 Agent 完成接入，把下面这句话直接发给它。
+SSE Agent 0.5.0 支持 DSH 0.2.x、0.3.x、0.4.x。想让目标 Agent 完成接入，把下面这句话直接发给它。
 
 ```text
 请按 https://github.com/MindCastlePlayground/dsh-sse-agent 的 CONNECT.md 把你自己接入我本机的 DSH，自动下载安装并启用插件、适配你的真实接口、完成测试，最后告诉我在哪里选你。
@@ -14,9 +14,9 @@ SSE Agent 0.4.0 支持 DSH 0.2.x、0.3.x、0.4.x。想让目标 Agent 完成接�
 
 | 设备 | 下载 | 启动方式 |
 | --- | --- | --- |
-| Windows x64，想直接使用或带到另一台电脑 | [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect-win-x64.zip) | 双击 `Start.cmd` |
-| 已安装 [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness/releases) 或已有 Node.js 22+ | [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect.zip) | Windows 双击 `Start.cmd`，macOS 打开 `Start.command`，Linux 运行 `sh Start.command` |
-| 已有外挂和测试器，只要更新 DSH 插件 | [单独的安装包](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-agent-0.4.0.tgz) | 在 DSH 的插件页安装，详见第 5 节 |
+| Windows x64，想直接使用或带到另一台电脑 | [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect-win-x64.zip) | 双击 `Start.cmd` |
+| 已安装 [DSH Desktop](https://github.com/deepseek-ai/deepseek-harness/releases) 或已有 Node.js 22+ | [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect.zip) | Windows 双击 `Start.cmd`，macOS 打开 `Start.command`，Linux 运行 `sh Start.command` |
+| 已有外挂和测试器，只要更新 DSH 插件 | [单独的安装包](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-agent-0.5.0.tgz) | 在 DSH 的插件页安装，详见第 5 节 |
 
 请先**完整解压**，在解压出的 `dsh-sse-connect` 目录运行启动器。不要直接在压缩包中双击，也不要下载 GitHub 自动生成的 Source code 代替发布包。离线版自带 [Node.js 24.24.0](https://nodejs.org/dist/v24.24.0/)，只在包内运行，不修改系统 PATH。轻量版会寻找 Desktop 的运行时或已有的 Node.js。轻量版未找到运行时时，Windows x64 可改用离线版，其他平台可通过 `DSH_SSE_NODE` 指向现有 Node.js 22+ 的绝对路径。
 
@@ -31,6 +31,8 @@ SSE Agent 0.4.0 支持 DSH 0.2.x、0.3.x、0.4.x。想让目标 Agent 完成接�
 后面各节供手动复核或排障。Windows 命令假设解压目录为 `$HOME\DSH-SSE\dsh-sse-connect`，Agent 交付目录为 `$HOME\DSH-SSE\adapters`，用其他目录时请替换路径。
 
 ## 2. 确认目标 Agent 能提供什么
+
+优先使用 Agent 自己的会话接口，参照[双向透明接入](direct.md)核对原文、上下文、工具归属和审批。OpenCode 2.x 的本机服务可以直接复用套件内的独立外挂。工作区只在明确授权时共享，Agent 自己执行的操作仍遵循自己的权限策略。
 
 打开目标 Agent 自己的项目、文档或管理界面，找出**真正执行该 Agent 的调用入口**。如果它提供服务模式，按它自己的说明启动并保持运行，记录完整请求地址、鉴权变量名、协议、会话方式和成功终止事件。桌面窗口能对话，并不能证明它已经开放 HTTP 接口。
 
@@ -55,7 +57,7 @@ DSH-SSE/
   dsh-sse-connect/
     Start.cmd
     Start.command
-    dsh-sse-agent-0.4.0.tgz
+    dsh-sse-agent-0.5.0.tgz
     SKILL.md
     scripts/check.mjs
   adapters/
@@ -90,7 +92,7 @@ $root = Join-Path $HOME 'DSH-SSE'
 $kit = Join-Path $root 'dsh-sse-connect'
 $check = Join-Path $kit 'Start.cmd'
 $stage = Join-Path $root 'adapters'
-$pkg = Join-Path $kit 'dsh-sse-agent-0.4.0.tgz'
+$pkg = Join-Path $kit 'dsh-sse-agent-0.5.0.tgz'
 $id = 'my-agent'
 & $check --agent $id --adapters $stage
 & $check --agent $id --adapters $stage --live --suite smoke
@@ -172,7 +174,7 @@ $pkg
 $root = Join-Path $HOME 'DSH-SSE'
 $kit = Join-Path $root 'dsh-sse-connect'
 $check = Join-Path $kit 'Start.cmd'
-$pkg = Join-Path $kit 'dsh-sse-agent-0.4.0.tgz'
+$pkg = Join-Path $kit 'dsh-sse-agent-0.5.0.tgz'
 $stage = Join-Path $root 'example-only'
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -LiteralPath "$kit\scripts\runtime\examples\adapters\simple.agent.json" -Destination $stage

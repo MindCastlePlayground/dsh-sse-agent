@@ -13,6 +13,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const help = [
   'Start.cmd --inspect [--target desktop|web] [--json]',
   'Start.cmd --connect --agent ID --adapters 待交付目录 --live [--with usage,remote] [--profile 测试配置] [--json]',
+  '可选 --verify-direct 核对目标原生会话历史。',
   '可选 --desktop-exe Desktop可执行文件 或 --dsh-cli npm安装的lib/bin.js，--first-ms、--gap-ms、--timeout-ms。',
   'macOS / Linux 使用 sh Start.command。--connect 会向目标发送测试请求，并安装插件与外挂。',
 ].join('\n');
@@ -44,7 +45,7 @@ const messages = {
 function options(args) {
   const string = { type: 'string' }, flag = { type: 'boolean' };
   const { values: v } = parseArgs({ args, options: {
-    inspect: flag, connect: flag, live: flag, json: flag, agent: string, adapters: string,
+    inspect: flag, connect: flag, live: flag, json: flag, 'verify-direct': flag, agent: string, adapters: string,
     target: string, 'desktop-exe': string, 'dsh-cli': string, profile: string, with: string,
     'first-ms': string, 'gap-ms': string, 'timeout-ms': string,
   } });
@@ -109,13 +110,14 @@ async function setup(kit, v, result, step, signal) {
 
   const source = resolve(v.adapters);
   const pass = ['profile', 'with', 'first-ms', 'gap-ms', 'timeout-ms'].flatMap(k => v[k] ? ['--' + k, v[k]] : []);
+  if (v['verify-direct']) pass.push('--verify-direct');
   result.agent = v.agent;
   step('plan');
   const plan = await planDeployment(source, destination);
   step('core');
   const core = await check(root, ['--agent', v.agent, '--adapters', source, '--live', '--suite', 'core', ...pass], signal, env);
   result.checks = core.rows;
-  if (!core.ok) throw fail('CHECKS');
+  if (!core.ok || (v['verify-direct'] && !core.rows.some(row => row.id === 'direct' && row.ok))) throw fail('CHECKS');
 
   step('deploy');
   const rollback = await plan.apply();
@@ -136,6 +138,7 @@ async function setup(kit, v, result, step, signal) {
       result.host = await checkHost({
         cli: runtime.cli, desktopExe: runtime.desktop ? runtime.executable : undefined,
         source: installed, agent: v.agent, dirs, cases, signal, environment: env, timeoutMs: Number(v['timeout-ms'] ?? 60000),
+        verifyDirect: v['verify-direct'],
       });
     } catch (e) {
       result.host = e.completed ?? [];
@@ -145,6 +148,7 @@ async function setup(kit, v, result, step, signal) {
     }
     result.activation = 'saved';
     result.hostMode = 'isolated-web';
+    if (v['verify-direct']) result.directVerified = true;
   } catch (error) {
     await rollback();
     result.rolledBack = true;

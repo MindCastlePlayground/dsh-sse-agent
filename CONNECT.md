@@ -16,9 +16,9 @@ $ProgressPreference = 'SilentlyContinue'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('dsh-sse-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 $zip = Join-Path $work 'kit.zip'
-$url = 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect-win-x64.zip'
+$url = 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect-win-x64.zip'
 Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'bbb406794280bbbf3a3399997d1dfc19bb1a2c00bc4e2b99416f292c1dd7cec0') { throw 'ZIP checksum mismatch' }
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'b7bc4120f801bcc8eacdfc2c4f0bafea211a862598fc89090f2ff075d346f877') { throw 'ZIP checksum mismatch' }
 Expand-Archive -LiteralPath $zip -DestinationPath $work
 $kit = Join-Path $work 'dsh-sse-connect'
 $start = Join-Path $kit 'Start.cmd'
@@ -32,16 +32,16 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect failed. Check the preceding JSON.' }
 ```sh
 set -eu
 work=$(mktemp -d)
-curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.4.0/dsh-sse-connect.zip' -o "$work/kit.zip"
+curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect.zip' -o "$work/kit.zip"
 if command -v sha256sum >/dev/null; then sum=$(sha256sum "$work/kit.zip"); else sum=$(shasum -a 256 "$work/kit.zip"); fi
-test "${sum%% *}" = '9729b8773f0e09c27693370fd1cd33490c2b465cb64fd8137b248fb057c24545' || { echo 'ZIP checksum mismatch' >&2; exit 1; }
+test "${sum%% *}" = '6edaba52ac3d351be60179bf318af256c9ffce90096adc015b8c909f179f3a68' || { echo 'ZIP checksum mismatch' >&2; exit 1; }
 unzip -q "$work/kit.zip" -d "$work"
 kit="$work/dsh-sse-connect"
 printf '%s\n' "$kit"
 sh "$kit/Start.command" --inspect --json
 ```
 
-Windows 离线版自带运行时。轻量版复用 Desktop 或 Node.js 22+。使用 GitHub 连接器时也可直接获取[该版附件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/tag/v0.4.0)，核对以上对应摘要。不要执行未经校验的远程脚本。
+Windows 离线版自带运行时。轻量版复用 Desktop 或 Node.js 22+。使用 GitHub 连接器时也可直接获取[该版附件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/tag/v0.5.0)，核对以上对应摘要。不要执行未经校验的远程脚本。
 
 若 PowerShell 下载遇到 TLS 或代理错误，使用当前环境已获准访问 GitHub 的 HTTPS 客户端下载同一地址，例如 `curl.exe -fLsS --proto "=https" --proto-redir "=https" $url -o $zip`。保留证书验证，下载成功后继续从 SHA-256 检查开始。若已有校验通过的套件，直接复用。
 
@@ -55,6 +55,10 @@ Windows 离线版自带运行时。轻量版复用 Desktop 或 Node.js 22+。使
 若 `--inspect` 返回 `DSH_RUNTIME`，先确认当前会话有权启动 DSH 的子进程。某些编程工具的沙箱允许下载与解压，但会阻止进程启动。看到 `spawn EPERM` 等权限错误时，通过工具正常的授权流程取得执行权限，使用同一个 `DSH_HOME` 重试识别即可，无需重新下载。若进程可运行，再核对实际安装位置、宿主版本和配置文件。仅能浏览网页的 Agent 需要在 DSH 主机上有执行能力的助手配合。
 
 ## 2. 用你自己的接口制作外挂
+
+优先保留[双方的原生行为](docs/direct.md)。找到用户直接使用你时的真实会话入口，保留你的身份、模型、工具、权限与历史。能保存会话时使用 `delivery: "direct"`，只提交本轮原始输入，按原生 ID 续聊。别添加提示前缀、重放历史或把提问和工具结果拼成用户消息。目录只在获得共享授权时用 `workspace: "session"` 传递。服务自己执行的操作遵循服务自身的权限策略。
+
+将你实际支持的流式回复、用量、工具进度、提问、审批和停止分别接入 DSH 对应功能。服务端执行过的操作只展示，不能在 DSH 再执行。审批与表单交给用户决策，禁止代答。OpenCode 2.x 可核对套件内 `scripts/runtime/examples/opencode` 的[现成外挂](examples/opencode/opencode.agent.mjs)，接口一致时直接复用。
 
 读取刚解压的 `dsh-sse-connect/SKILL.md`，按其中的协议说明工作。接口细节以你的源码、实际文档或脱敏请求与回包为准。确认鉴权、历史或远端会话、正文增量、工具归属、取消、明确的成功与错误事件。仅从已有授权环境中读取凭据并按变量名引用，禁止输出其值。
 
@@ -74,12 +78,15 @@ Windows 离线版自带运行时。轻量版复用 Desktop 或 Node.js 22+。使
 sh "$kit/Start.command" --connect --agent my-agent --adapters "/absolute/path/to/adapters" --live --json
 ```
 
+原生历史可读取时，实现 `readSession` 并在上面的命令追加 `--verify-direct`。比对接口和隔离 DSH 两组测试会话，确认 `directVerified: true`。此检查只读本次测试会话，无需多发模型请求。无法读回时说明该项未验证，禁止用请求缓存替代原生记录。
+
 按已声明的能力追加 `--with usage,remote` 等，专用 Agent 可用 `--profile` 指定[测试提示与预期](docs/checks.md)。默认包含一次首轮测试，合计 7 条直接请求和 4 条隔离 DSH 消息，扩展另计。无需重复跑 smoke 或 core。
 
 接入命令先检查文件和实际协议，再部署外挂、调用 DSH 的插件管理命令安装启用本地包，最后用安装好的插件启动临时 DSH 会话。对已经安装的同版插件会复用或启用，已有其他外挂不会被替换。失败时查 `stage`、`code` 和首个失败场景，修复自己的实现后继续。真正的交付目录与已安装同名文件内容不同时，核对归属，禁止覆盖他人的文件。
 
 ## 4. 确认用户能用
 
+- 用你实际支持的一项交互验证往返，例如在 DSH 里回答原生提问，确认结果进入你自己的会话。可从原生客户端续聊时，在一个专用测试会话里交叉提问。分别说明两端实测的能力、未验证项和权限差异。
 - 检查退出码为 0，`ok`、`enabled` 为真，`stage` 为 `complete`。核对 `agent`、`installedVersion`、`checks` 和 `host` 四轮结果。`--inspect`、示例或离线回放不代表目标服务已接通。
 - `activation: "saved"` 表示选定配置已保存。实际对话验证使用临时 Web 配置，保护用户已有会话。若可调用目标 DSH 的 `plugin_manager`，核对组合包、提供方和预设，按宿主能力重载。只在用户授权范围内正常启动或重启目标宿主，保留正在进行的任务，不强行终止进程。实际窗口已打开时，确认新会话能选中目标模型并收到回复。无法验证窗口时明确说明。
 - 向用户报告已连接的 Agent 显示名、模型 ID、所在宿主、服务保持运行的方式以及验证范围。入口为 **新会话 → SSE Agent**。输入框右下角显示 **请选择模型** 时直接选你的显示名。已有默认模型时，点当前模型名，再点 **模型** 进入列表。必要时仅说明仍需用户处理的登录、权限或安全重启。不要把密钥、会话原文、终端完整日志发给用户。

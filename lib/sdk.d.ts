@@ -16,12 +16,17 @@ export interface AgentDefinition {
   protocol?: string;
   use?: string[];
   name?: string;
+  description?: string;
   model?: string;
   module?: string;
   scope?: string;
   tokenEnv?: string;
   headerEnv?: Record<string, string>;
   history?: 'full' | 'delta';
+  /** A stateful agent receiving only fresh, authored input and correlated tool results. */
+  delivery?: 'direct';
+  /** Explicitly share the host session's directory with a trusted direct agent. */
+  workspace?: 'session';
   replyUrl?: string;
   cancelUrl?: string;
   allowTools?: string[];
@@ -29,6 +34,8 @@ export interface AgentDefinition {
   includeContext?: boolean;
   contextWindow?: number;
   efforts?: string[];
+  defaultEffort?: string;
+  defaultMaxTokens?: number;
   timeoutMs?: number;
   maxEventBytes?: number;
   unknown?: 'record' | 'card' | 'error';
@@ -38,6 +45,7 @@ export interface AgentDefinition {
 export interface Route extends AgentDefinition { protocol: string }
 export interface AgentInput {
   sessionId: string;
+  workspace?: string;
   remoteSessionId?: string;
   runId: string;
   model?: string;
@@ -59,6 +67,8 @@ export interface Question {
   id: string;
   question: string;
   header?: string;
+  detail?: string;
+  intent?: { kind: 'plan-review'; approve: string } | { kind: 'approval'; approve: string; reject: string };
   options?: { label: string; description?: string }[];
   multiSelect?: boolean;
 }
@@ -68,7 +78,7 @@ export type AgentEvent =
   | { type: 'heartbeat' | 'cancelled' | 'error' }
   | { type: 'usage'; usage: { inputTokens: number; outputTokens: number; totalTokens?: number;
       cacheReadTokens?: number; cacheWriteTokens?: number; reasoningTokens?: number } }
-  | { type: 'done'; reason?: 'stop' | 'max-tokens' }
+  | { type: 'done'; reason?: 'stop' | 'max-tokens'; requestId?: string; traceId?: string }
   | { type: 'tool.start'; id: string; name: string; kind?: string; input?: Json }
   | { type: 'tool.delta'; id: string; text: string }
   | { type: 'tool.result'; id: string; name?: string; output?: Json; isError?: boolean }
@@ -82,7 +92,8 @@ export type AgentEvent =
 export interface StreamApi {
   signal: AbortSignal;
   json(plan: RequestPlan): Promise<unknown>;
-  frames(plan: RequestPlan): AsyncGenerator<Frame>;
+  send(plan: RequestPlan): Promise<void>;
+  frames(plan: RequestPlan, onOpen?: () => Awaitable<void>): AsyncGenerator<Frame>;
   started(): void;
 }
 export interface Control {
@@ -104,10 +115,14 @@ export interface ExtensionContext {
   reply(id: string, data: Json): Promise<void>;
 }
 export interface Lifecycle {
+  /** Verification only. Read visible messages from a dedicated native test conversation. */
+  readSession?(remoteSessionId: string, io: Pick<StreamApi, 'json' | 'signal'>):
+    Awaitable<Array<{ role: 'user' | 'assistant'; text: string }>>;
   restore?(state: Json): Awaitable<void>;
   checkpoint?(): Json | undefined;
   reply?(reply: Reply): Awaitable<RequestPlan & { url: string }>;
-  cancel?(control: Control): Awaitable<RequestPlan & { url: string }>;
+  /** Return null only when there is no longer an owned task to interrupt. */
+  cancel?(control: Control): Awaitable<(RequestPlan & { url: string }) | null>;
   extensions?: Record<string, (data: Json, ctx: ExtensionContext) => Awaitable<AgentEvent[]>>;
 }
 export interface Codec extends Lifecycle {
@@ -128,6 +143,7 @@ export interface AdapterApi {
   readonly builtins: typeof protocols;
   readonly project: typeof project;
   readonly parseSSE: typeof parseSSE;
+  readonly userText: typeof userText;
   protocol(name: string, factory: Protocol, validate?: (route: Route) => Awaitable<void>): void;
   decorate(name: string, wrap: Decorator): void;
   extend(id: string, names: string[]): void;
@@ -139,12 +155,13 @@ export function loadCatalog(config?: { agents?: AgentDefinition[]; adapterDirs?:
   env?: Record<string, string | undefined>): Promise<Map<string, Route>>;
 export function parseSSE(body: ReadableStream<Uint8Array>, options?: { signal?: AbortSignal; maxEventBytes?: number }): AsyncGenerator<Frame>;
 export function project(template: unknown, source: unknown): unknown;
+export function userText(input: AgentInput): string;
 export function createCodec(route: Route): Promise<AnyCodec>;
 export function agentV1(): Codec;
 export function mapped(route: Route): Codec;
 export function openaiChat(): Codec;
 export function openaiResponses(): Codec;
-export function agUI(): Codec;
-export function a2a(): Codec;
+export function agUI(route?: Route): Codec;
+export function a2a(route?: Route): Codec;
 export function anthropic(): Codec;
 export const protocols: Readonly<Record<'agent-v1' | 'mapped' | 'ag-ui' | 'a2a' | 'openai-chat' | 'openai-responses' | 'anthropic', (route: Route) => Codec>>;
