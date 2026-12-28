@@ -1,6 +1,6 @@
 {
   "name": "dsh-sse-agent",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Connect streaming agents to DeepSeek Harness conversations and tools.",
   "repository": { "type": "git", "url": "git+https://github.com/MindCastlePlayground/dsh-sse-agent.git" },
   "homepage": "https://github.com/MindCastlePlayground/dsh-sse-agent#readme",

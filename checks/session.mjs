@@ -34,6 +34,11 @@ export function verify(ok, code) {
   if (!ok) throw new CheckError(code);
 }
 
+export function isDeniedStop(item, permissions, stopped, signal, error) {
+  return item.id === 'permission' && item.allowDeniedStop === true && permissions === 1 &&
+    stopped && !signal.aborted && error?.code === 'ABORTED';
+}
+
 const text = value => ({ type: 'text', text: value });
 const content = blocks => blocks.filter(b => b.type === 'text').map(b => b.text).join('');
 
@@ -68,9 +73,16 @@ export async function runCase({ route, sessions, ctx, bridge, signal, direct, wo
   const turnSignal = AbortSignal.any([controller.signal, signal]);
   const cancelled = new Error('cancel');
   let questions = 0, permissions = 0, remote = 0, uses = 0, receipt;
+  let stopped = false, failedCard = false;
+  // Only Run.accept('cancelled') requests a native stop. Network errors,
+  // controller aborts and a failed tool card do not provide this evidence.
+  if (id === 'permission') agent.cancel = (cause, options) => {
+    stopped = cause?.kind === 'hook' && options?.keepInbox === true;
+  };
   ctx.services = {
     approval: { request() {
       verify(id === 'permission' && ++permissions === 1, 'UNEXPECTED_PERMISSION');
+      metrics.approvalMs = elapsed();
       return 'rejected';
     } },
     userQuestions: { ask({ questions: choices }) {
@@ -122,12 +134,22 @@ export async function runCase({ route, sessions, ctx, bridge, signal, direct, wo
       verify(finish.reason.kind === 'tool-calls', 'INCOMPLETE');
       for (const block of calls) {
         const args = JSON.parse(block.arguments);
-        let output;
+        let output, isError = false;
         if (block.name === DISPLAY) {
           const display = bridge.displayed({ name: DISPLAY, agent, callId: block.id });
           verify(display && response.pending, 'CARD');
+          const before = permissions;
           const result = await display.result();
-          verify(!result.isError && result.content?.length, 'CARD');
+          if (id === 'permission' && display.failure) throw display.failure;
+          if (result.isError) {
+            // Some agents reject the active tool first and then stop the
+            // entire turn. Wait for that explicit terminal event.
+            verify(id === 'permission' && item.allowDeniedStop && !before && permissions === 1 && display.current.remoteId, 'CARD');
+            failedCard = isError = true;
+          } else if (id === 'permission' && permissions && display.current.remoteId) {
+            throw new CheckError('TOOL_AFTER_DENIAL');
+          }
+          verify(result.content?.length, 'CARD');
           if (display.current.remoteId && content(result.content).includes(mark)) remote++;
           output = result.content;
         } else {
@@ -137,10 +159,11 @@ export async function runCase({ route, sessions, ctx, bridge, signal, direct, wo
           receipt = 'ECHO-' + randomUUID();
           output = [text(receipt)];
         }
-        messages.push({ role: 'tool', id: randomUUID(), toolCallId: block.id, content: output, isError: false });
+        messages.push({ role: 'tool', id: randomUUID(), toolCallId: block.id, content: output, isError });
       }
     }
     verify(complete, 'STEP_LIMIT');
+    verify(!failedCard, 'CARD');
     verify(!Object.hasOwn(faults, id) && id !== 'cancel', 'EXPECTED_FAILURE');
     if (localTool) verify(receipt && answer.includes(receipt), 'TOOL_RESULT');
     else verify(answer.includes(item.expect), 'ANSWER');
@@ -156,7 +179,10 @@ export async function runCase({ route, sessions, ctx, bridge, signal, direct, wo
       direct.set(id, { cursor, text: [{ role: 'user', text: item.prompt }, { role: 'assistant', text: allText }] });
     }
   } catch (error) {
+    const deniedStop = isDeniedStop(item, permissions, stopped, turnSignal, error);
+    if (deniedStop) metrics.permissionOutcome = 'cancelled';
     const expected = id === 'cancel' ? error === cancelled && metrics.deltas === 1 :
+      deniedStop ||
       Object.hasOwn(faults, id) && error.message === faults[id];
     if (!expected) throw error;
   } finally {
@@ -166,7 +192,8 @@ export async function runCase({ route, sessions, ctx, bridge, signal, direct, wo
   verify(!ctx.cancelFailed, 'CANCEL_CONTROL');
   verify(metrics.elapsedMs <= limits.timeoutMs, 'TIMEOUT');
   if (limits.mode === 'replay' || Object.hasOwn(faults, id)) return;
-  verify(metrics.firstMs <= limits.firstMs, 'FIRST_SLOW');
+  const first = metrics.firstMs ?? (metrics.permissionOutcome === 'cancelled' ? metrics.approvalMs : undefined);
+  verify(first <= limits.firstMs, 'FIRST_SLOW');
   verify(metrics.maxGapMs <= limits.gapMs, 'GAP_SLOW');
 }
 

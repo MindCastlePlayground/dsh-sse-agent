@@ -16,9 +16,9 @@ $ProgressPreference = 'SilentlyContinue'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('dsh-sse-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 $zip = Join-Path $work 'kit.zip'
-$url = 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect-win-x64.zip'
+$url = 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.1/dsh-sse-connect-win-x64.zip'
 Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
-if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'b7bc4120f801bcc8eacdfc2c4f0bafea211a862598fc89090f2ff075d346f877') { throw 'ZIP checksum mismatch' }
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne '5a0695f071553c887bf1f50d2e4409600f324a27b65cdb1d0815bac6ab3a5e99') { throw 'ZIP checksum mismatch' }
 Expand-Archive -LiteralPath $zip -DestinationPath $work
 $kit = Join-Path $work 'dsh-sse-connect'
 $start = Join-Path $kit 'Start.cmd'
@@ -32,16 +32,16 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect failed. Check the preceding JSON.' }
 ```sh
 set -eu
 work=$(mktemp -d)
-curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect.zip' -o "$work/kit.zip"
+curl -fLsS --proto '=https' --proto-redir '=https' 'https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.1/dsh-sse-connect.zip' -o "$work/kit.zip"
 if command -v sha256sum >/dev/null; then sum=$(sha256sum "$work/kit.zip"); else sum=$(shasum -a 256 "$work/kit.zip"); fi
-test "${sum%% *}" = '6edaba52ac3d351be60179bf318af256c9ffce90096adc015b8c909f179f3a68' || { echo 'ZIP checksum mismatch' >&2; exit 1; }
+test "${sum%% *}" = '4a8c52316c783fc9926f4212a6ef28bae88b3743d201ae7e6e7649741050b4bc' || { echo 'ZIP checksum mismatch' >&2; exit 1; }
 unzip -q "$work/kit.zip" -d "$work"
 kit="$work/dsh-sse-connect"
 printf '%s\n' "$kit"
 sh "$kit/Start.command" --inspect --json
 ```
 
-Windows 离线版自带运行时。轻量版复用 Desktop 或 Node.js 22+。使用 GitHub 连接器时也可直接获取[该版附件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/tag/v0.5.0)，核对以上对应摘要。不要执行未经校验的远程脚本。
+Windows 离线版自带运行时。轻量版复用 Desktop 或 Node.js 22+。使用 GitHub 连接器时也可直接获取[该版附件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/tag/v0.5.1)，核对以上对应摘要。不要执行未经校验的远程脚本。
 
 若 PowerShell 下载遇到 TLS 或代理错误，使用当前环境已获准访问 GitHub 的 HTTPS 客户端下载同一地址，例如 `curl.exe -fLsS --proto "=https" --proto-redir "=https" $url -o $zip`。保留证书验证，下载成功后继续从 SHA-256 检查开始。若已有校验通过的套件，直接复用。
 
@@ -85,6 +85,8 @@ sh "$kit/Start.command" --connect --agent my-agent --adapters "/absolute/path/to
 接入命令先检查文件和实际协议，再部署外挂、调用 DSH 的插件管理命令安装启用本地包，最后用安装好的插件启动临时 DSH 会话。对已经安装的同版插件会复用或启用，已有其他外挂不会被替换。失败时查 `stage`、`code` 和首个失败场景，修复自己的实现后继续。真正的交付目录与已安装同名文件内容不同时，核对归属，禁止覆盖他人的文件。
 
 ## 4. 确认用户能用
+
+首次启动 Desktop 时，先看用户实际看到的窗口。若欢迎页仍要求登录，请告诉用户完成 DSH 登录后再进入新会话。安装、隔离宿主收发成功与用户已能进入聊天窗口要分别报告。后台渲染进程能回复消息，也不能说明已完成登录。
 
 - 用你实际支持的一项交互验证往返，例如在 DSH 里回答原生提问，确认结果进入你自己的会话。可从原生客户端续聊时，在一个专用测试会话里交叉提问。分别说明两端实测的能力、未验证项和权限差异。
 - 检查退出码为 0，`ok`、`enabled` 为真，`stage` 为 `complete`。核对 `agent`、`installedVersion`、`checks` 和 `host` 四轮结果。`--inspect`、示例或离线回放不代表目标服务已接通。

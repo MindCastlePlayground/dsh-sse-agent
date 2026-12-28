@@ -58,6 +58,7 @@ export function scenarios({ suite, with: selected, demo, profile }) {
       id, session: sessions[id] ?? id, mark,
       prompt: (demo ? '[SSE:' + id + '] ' : '') + prompt.replaceAll('{{token}}', mark),
       expect: expected.replaceAll('{{token}}', mark),
+      ...(id === 'permission' && change.expect === undefined ? { allowDeniedStop: true } : {}),
       ...(id === 'isolate' ? { forbid: memory } : {}),
     };
   });

@@ -12,7 +12,7 @@
 
 **接到请求的 Agent 请从 [CONNECT.md](https://github.com/MindCastlePlayground/dsh-sse-agent/blob/main/CONNECT.md) 开始执行。** 下载已打包的套件，确认目标宿主，按自己的接口新增独立外挂。接入命令会验证真实接口、安装并启用插件、部署外挂，最后在隔离的 DSH 会话里检查模型和回复。无需用户下载、构建或手动复制路径。
 
-目标 Agent 需要可调用的执行入口及相应权限。若它不能在本机运行命令，可将同一请求和接口资料交给有本机权限的编程助手。已有会话或正在运行的宿主可能需要重载。不要把密钥发进聊天。
+目标 Agent 需要可调用的执行入口及相应权限。若它不能在本机运行命令，可将同一请求和接口资料交给有本机权限的编程助手。首次打开 DSH Desktop 时，按欢迎页提示完成登录。已有会话或正在运行的宿主可能需要重载。不要把密钥发进聊天。
 
 ## 优先保留两端的原生行为
 
@@ -26,9 +26,9 @@
 
 | 下载 | 适用环境 |
 | --- | --- |
-| [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect.zip) | 已安装 DSH Desktop 或具备 Node.js 22+ 的机器。支持 Windows、macOS 和 Linux 启动脚本 |
-| [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect-win-x64.zip) | Windows x64，无需在系统安装 Node.js。内含官方运行时，适合换机或交给另一台设备上的 Agent |
-| [仅下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-agent-0.5.0.tgz) | 已有外挂，只需安装或更新插件 |
+| [轻量版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.1/dsh-sse-connect.zip) | 已安装 DSH Desktop 或具备 Node.js 22+ 的机器。支持 Windows、macOS 和 Linux 启动脚本 |
+| [Windows x64 离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.1/dsh-sse-connect-win-x64.zip) | Windows x64，无需在系统安装 Node.js。内含官方运行时，适合换机或交给另一台设备上的 Agent |
+| [仅下载 DSH 插件](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.1/dsh-sse-agent-0.5.1.tgz) | 已有外挂，只需安装或更新插件 |
 
 1. 打开解压后的 `dsh-sse-connect` 目录。Windows 双击 **Start.cmd**，macOS 双击 **Start.command**，Linux 运行 `sh Start.command`。启动器自动执行本机自检。
 2. 输入 **1** 并回车，复制插件路径。在 DSH 的 **插件 → 添加插件** 中粘贴，安装后点 **立即启用**。

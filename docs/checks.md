@@ -95,12 +95,14 @@ node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core
 | `tool` | `tool.call` 后发起下一次请求，正确带上测试工具结果 |
 | `live` | `tool.request` 和回传接口在同一流内完成往返 |
 | `question` | 提出一次带选项的问题，测试器选中第一项，服务端复述对应口令 |
-| `permission` | 请求一次测试审批，测试器拒绝，服务返回 `denied` |
+| `permission` | 测试器拒绝一次真实审批，核对 `denied` 回复，或确认服务明确发出 `cancelled` 并停止本轮 |
 | `image` | 路由开启 `images`，请求体中能找到原始 1×1 PNG 字节或其 Base64，且收到预期回复。此项不判断视觉理解，重编码或改走图片 URL 的协议需另验 |
 
 `tool` 和 `live` 需要测试路由的 `allowTools` 包含 `sse_check_echo`。测试器只提供这一个工具，接收 `{"value":"本轮口令"}`，生成提示词中没有的一次性回执，检查最终回复是否包含回执。不会执行目标指定的其他本机工具。远端自身能做什么取决于其部署权限。
 
 ## 为专用 Agent 调整提示
+
+权限用例须选用能真正触发审批的安全操作。仅用自然语言询问权限，或者工具自己返回失败，都不能通过。若拒绝后按目标协议直接中止，报告包含 `permissionOutcome: "cancelled"` 和 `approvalMs`。没有正文时用到达审批的耗时代替首段耗时做检查。连接关闭、超时、普通执行错误不会算作拒绝成功。显式设置 `cases.permission.expect` 时必须收到所要求的正文。不要为通过测试伪造一段 `denied` 回复。
 
 用 `--profile 文件.json` 替换对应场景的 `prompt` 或 `expect`。预期按正文子串匹配。`{{token}}` 代表本次随机口令。记忆和隔离场景必须保留随机口令校验，`recall` 提示中禁止出现口令。工具和提问的提示也需保留口令。`cancel`、`tool`、`live` 有固定判据，仅可改提示。不要在提示中放置真实账号或业务数据。
 
@@ -127,4 +129,5 @@ node checks/agent.mjs --agent my-agent --adapters ./adapters --live --suite core
 | `EOF`、`PROTOCOL`、`REMOTE_ERROR` | 对照脱敏原始帧定位映射、错误和完成标记 |
 | `NOT_STREAMING`、`FIRST_SLOW`、`GAP_SLOW`、`TIMEOUT` | 代理缓冲、服务响应、正文拆分和耗时限制 |
 | `ECHO_NOT_ALLOWED`、`TOOL`、`TOOL_RESULT`、`CARD` | 回显工具权限、参数、调用 ID、回传路径、远端结果 |
+| `TOOL_AFTER_DENIAL` | 拒绝后仍报告远端工具成功。核对授权回传和工具执行顺序，使用单一安全操作重试 |
 | `HOST`、`HOST_…` | DSH CLI 路径、Node 版本、会话创建、模型选择或宿主回复 |

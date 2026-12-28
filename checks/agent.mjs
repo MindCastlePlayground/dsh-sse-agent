@@ -34,7 +34,8 @@ function report(row) {
   const timing = row.elapsedMs === undefined ? '' : '  ' + row.elapsedMs + ' ms';
   const deltas = row.firstMs === undefined ? '' :
     '  首段 ' + row.firstMs + ' ms  最大间隔 ' + row.maxGapMs + ' ms  正文 ' + row.deltas + ' 段';
-  console.log((row.ok ? '通过' : '失败') + '  ' + row.id + timing + deltas + (row.code ? '  ' + row.code : ''));
+  const decision = row.permissionOutcome === 'cancelled' ? '  原生审批被拒绝后已中止' : '';
+  console.log((row.ok ? '通过' : '失败') + '  ' + row.id + timing + deltas + decision + (row.code ? '  ' + row.code : ''));
 }
 
 function requireArg(ok) {

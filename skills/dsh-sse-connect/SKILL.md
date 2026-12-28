@@ -13,7 +13,7 @@ description: 指导一个已有 Agent 根据自己的源码、接口文档或脱
 2. 在 DSH 实际运行的主机上执行 `.\Start.cmd --inspect --json`。核对 `target`、`home` 和 `destination`。有明确目标时用 `--target web` 或 `--target desktop`。不要把远端 Agent 的临时目录当作用户的 DSH 主机。
 3. 查清下文的接口契约，在自己的项目中新建专用交付目录。只放本次可信的外挂和相对依赖，不放整个仓库、凭据、测试样本或符号链接。将必要依赖打包为可运行文件，使用稳定的服务地址，确保实际 DSH 进程有权使用所需的凭据环境变量。
 4. 获准安装和向该服务发送测试消息后，运行 `.\Start.cmd --connect --agent my-agent --adapters "交付目录的绝对路径" --live --json`。有原生会话读回能力时务必追加 `--verify-direct`。按实际能力追加 `--with` 等参数。该命令包含下面的加载、首轮和核心检查，不必重复计费。检查首个失败阶段，修复后继续。不能把本机示例当作目标 Agent。
-5. 确认目标配置中的插件已启用，隔离宿主验证了指定模型和回复。用可用的宿主管理工具重载或正常启动 DSH，核对真实新会话。保留进行中的任务，勿强制结束用户进程。不要把仅写入配置说成运行中的窗口已经生效。返回用户可选的模型名、服务状态和验证范围。
+5. 确认目标配置中的插件已启用，隔离宿主验证了指定模型和回复。用可用的宿主管理工具重载或正常启动 DSH，核对真实新会话。保留进行中的任务，勿强制结束用户进程。区分配置已保存、后台会话成功和用户可见窗口已就绪。若欢迎页仍要求登录，明确告知用户先完成 DSH 登录。返回用户可选的模型名、服务状态和验证范围。
 
 ## 先查自己提供的接口
 
@@ -29,6 +29,7 @@ description: 指导一个已有 Agent 根据自己的源码、接口文档或脱
 - 只有用户同意把工作区交给本机 Agent 时才设置 `workspace: "session"`。把 `input.workspace` 作为原生目录参数。目标工具按照目标自身的权限执行，DSH 的本机策略无法替代这一层。不得扩大权限或代替用户批准。
 - 分段发送正文及实际用量。还原原生工具进度、问题、一次审批与中止。先订阅再提交的服务可用 `io.frames(plan, onOpen)`。按会话和消息 ID 过滤共享流，取消只影响自己的任务。参考 [OpenCode 2.x 独立外挂](../../examples/opencode/opencode.agent.mjs)，仅在接口匹配时复用。
 - 可以读取原生历史时，实现 `readSession(id, io)`。从实际服务取出本次测试会话的用户原文和可见回复。用 `--verify-direct` 核对两组会话，确认 `directVerified: true`。无法读回时明确标为未验证。能操作原生客户端时，再验证两端交叉续聊。实际验证至少一项你支持的工具或交互，核对用户决定确实返回给了你。
+- 验证审批时，选用专用测试目录中会触发真实审批的无害操作，通过 `--profile` 调整 `permission` 提示。不要用密钥文件做测试。拒绝后若服务原生中止，保留 `cancelled` 事件，核对 `permissionOutcome`。不要补写回复。若显式设置了 `expect`，仍必须检查指定正文。
 
 ## 只新增外挂
 
@@ -56,7 +57,7 @@ description: 指导一个已有 Agent 根据自己的源码、接口文档或脱
 
 ## 单独验证和排错
 
-Windows x64 离线包包含所需运行时。轻量包优先寻找 DSH Desktop 运行时。缺少可用运行时的 Windows x64 机器可直接使用[离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.0/dsh-sse-connect-win-x64.zip)。若有现成 Node.js 22+，也可用 `node scripts/check.mjs` 代替启动器。
+Windows x64 离线包包含所需运行时。轻量包优先寻找 DSH Desktop 运行时。缺少可用运行时的 Windows x64 机器可直接使用[离线版](https://github.com/MindCastlePlayground/dsh-sse-agent/releases/download/v0.5.1/dsh-sse-connect-win-x64.zip)。若有现成 Node.js 22+，也可用 `node scripts/check.mjs` 代替启动器。
 
 把命令中的 `my-agent`、目录和样本换成实际值。先验证加载。单请求协议有脱敏样本时，再检查真实帧能否解码和正常结束。
 
